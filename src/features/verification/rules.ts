@@ -1,0 +1,64 @@
+import type {
+  DocStatus,
+  Role,
+  VerificationDecision,
+  VerificationSide,
+  VerificationVote,
+} from "@/lib/domain/types";
+
+/**
+ * Menentukan sisi verifikasi untuk sebuah peran:
+ * - DEKAN & WADEK -> PIMPINAN (Sisi Pimpinan Fakultas)
+ * - LPM -> LPM (Sisi Lembaga Penjaminan Mutu)
+ */
+export function getVerificationSideForRole(role: Role): VerificationSide | null {
+  if (role === "DEKAN" || role === "WADEK") {
+    return "PIMPINAN";
+  }
+  if (role === "LPM") {
+    return "LPM";
+  }
+  return null;
+}
+
+/**
+ * Menghitung status akhir dokumen berdasarkan gabungan keputusan kedua sisi verifikasi (Pimpinan dan LPM):
+ * - Jika salah satu menolak -> PERLU_REVISI
+ * - Jika kedua sisi menyetujui -> DISETUJUI
+ * - Selain itu (salah satu/keduanya belum memutuskan dan belum ada penolakan) -> MENUNGGU_VERIFIKASI
+ */
+export function computeTwoSidedStatus(
+  pimpinanDecision: VerificationDecision | null,
+  lpmDecision: VerificationDecision | null,
+): DocStatus {
+  if (pimpinanDecision === "TOLAK" || lpmDecision === "TOLAK") {
+    return "PERLU_REVISI";
+  }
+  if (pimpinanDecision === "SETUJU" && lpmDecision === "SETUJU") {
+    return "DISETUJUI";
+  }
+  return "MENUNGGU_VERIFIKASI";
+}
+
+/**
+ * Menghitung status akhir dokumen langsung dari daftar suara aktif versi terkini.
+ */
+export function computeStatusFromVotes(votes: readonly VerificationVote[]): DocStatus {
+  const pimpinanVote = votes.find((v) => v.sisi === "PIMPINAN")?.keputusan ?? null;
+  const lpmVote = votes.find((v) => v.sisi === "LPM")?.keputusan ?? null;
+  return computeTwoSidedStatus(pimpinanVote, lpmVote);
+}
+
+/**
+ * Memastikan satu akun tidak dapat mewakili kedua sisi verifikasi sekaligus pada versi yang sama.
+ */
+export function hasCrossSideSameUserConflict(
+  existingVotes: readonly VerificationVote[],
+  targetSide: VerificationSide,
+  userId: string,
+): boolean {
+  const normalizedUserId = userId.trim().toLowerCase();
+  return existingVotes.some(
+    (vote) => vote.sisi !== targetSide && vote.userId.trim().toLowerCase() === normalizedUserId,
+  );
+}

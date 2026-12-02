@@ -1,0 +1,200 @@
+export class GoogleQuotaError extends Error {
+  readonly statusCode = 429;
+
+  constructor(
+    message = "Kuota permintaan Google API sedang penuh. Silakan tunggu beberapa saat lalu coba kembali.",
+  ) {
+    super(message);
+    this.name = "GoogleQuotaError";
+  }
+}
+
+export class GoogleNetworkError extends Error {
+  readonly statusCode = 503;
+
+  constructor(
+    message = "Koneksi ke layanan Google (Drive/Sheets) sedang terputus atau tidak terjangkau. Periksa sambungan internet Anda lalu coba kembali.",
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "GoogleNetworkError";
+  }
+}
+
+export interface BackoffOptions {
+  maxRetries?: number;
+  initialDelayMs?: number;
+  maxDelayMs?: number;
+  sleepFn?: (ms: number) => Promise<void>;
+}
+
+const TRANSIENT_NETWORK_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EPIPE",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+
+const TRANSIENT_NETWORK_MESSAGE_PARTS = [
+  "getaddrinfo",
+  "fetch failed",
+  "network timeout",
+  "socket hang up",
+  "econnreset",
+  "etimedout",
+  "enotfound",
+  "eai_again",
+];
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Mengenali kesalahan jaringan/DNS sementara (mis. ENOTFOUND, EAI_AGAIN, fetch failed)
+ * dengan memeriksa `code`, `errno`, `message`, beserta rantai `cause`-nya.
+ */
+export function isTransientNetworkError(err: unknown): boolean {
+  const visited = new Set<unknown>();
+  let current: unknown = err;
+  let depth = 0;
+
+  while (current && depth < 5 && !visited.has(current)) {
+    visited.add(current);
+
+    if (typeof current === "object") {
+      const candidate = current as {
+        code?: unknown;
+        errno?: unknown;
+        message?: unknown;
+        cause?: unknown;
+      };
+      for (const rawCode of [candidate.code, candidate.errno]) {
+        if (typeof rawCode === "string" && TRANSIENT_NETWORK_CODES.has(rawCode.toUpperCase())) {
+          return true;
+        }
+      }
+      if (typeof candidate.message === "string") {
+        const lowerMsg = candidate.message.toLowerCase();
+        if (TRANSIENT_NETWORK_MESSAGE_PARTS.some((part) => lowerMsg.includes(part))) {
+          return true;
+        }
+      }
+      current = candidate.cause;
+    } else if (typeof current === "string") {
+      const lowerMsg = current.toLowerCase();
+      return TRANSIENT_NETWORK_MESSAGE_PARTS.some((part) => lowerMsg.includes(part));
+    } else {
+      break;
+    }
+
+    depth += 1;
+  }
+
+  return false;
+}
+
+function extractHttpStatus(err: unknown): number | null {
+  if (!err || typeof err !== "object") {
+    return null;
+  }
+  const candidate = err as {
+    code?: unknown;
+    status?: unknown;
+    statusCode?: unknown;
+    response?: { status?: unknown };
+  };
+  for (const val of [
+    candidate.status,
+    candidate.statusCode,
+    candidate.code,
+    candidate.response?.status,
+  ]) {
+    if (typeof val === "number") {
+      return val;
+    }
+    if (typeof val === "string") {
+      const parsed = Number.parseInt(val, 10);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return null;
+}
+
+function isRetryableGoogleError(err: unknown): {
+  retryable: boolean;
+  isQuota: boolean;
+  isNetwork: boolean;
+} {
+  const status = extractHttpStatus(err);
+  if (status === 429) {
+    return { retryable: true, isQuota: true, isNetwork: false };
+  }
+  if (status === 403 && err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (
+      msg.includes("quota") ||
+      msg.includes("rate limit") ||
+      msg.includes("userratelimitexceeded")
+    ) {
+      return { retryable: true, isQuota: true, isNetwork: false };
+    }
+  }
+  if (status !== null && status >= 500 && status < 600) {
+    return { retryable: true, isQuota: false, isNetwork: false };
+  }
+  if (isTransientNetworkError(err)) {
+    return { retryable: true, isQuota: false, isNetwork: true };
+  }
+  return { retryable: false, isQuota: false, isNetwork: false };
+}
+
+/**
+ * Menjalankan operasi Google API dengan percobaan ulang bertahap (exponential backoff).
+ * Jika batas kuota (429 / userRateLimitExceeded) atau gangguan jaringan tetap terjadi
+ * setelah seluruh percobaan, melempar GoogleQuotaError atau GoogleNetworkError berbahasa Indonesia.
+ */
+export async function withExponentialBackoff<T>(
+  operation: () => Promise<T>,
+  options: BackoffOptions = {},
+): Promise<T> {
+  const maxRetries = options.maxRetries ?? 3;
+  const initialDelayMs = options.initialDelayMs ?? 150;
+  const maxDelayMs = options.maxDelayMs ?? 2000;
+  const sleep = options.sleepFn ?? defaultSleep;
+
+  let attempt = 0;
+
+  while (true) {
+    try {
+      return await operation();
+    } catch (err) {
+      const { retryable, isQuota, isNetwork } = isRetryableGoogleError(err);
+      if (!retryable) {
+        throw err;
+      }
+
+      if (attempt >= maxRetries) {
+        if (isQuota) {
+          throw new GoogleQuotaError();
+        }
+        if (isNetwork) {
+          throw new GoogleNetworkError(undefined, { cause: err });
+        }
+        throw err;
+      }
+
+      const expDelay = Math.min(maxDelayMs, initialDelayMs * Math.pow(2, attempt));
+      attempt += 1;
+      await sleep(expDelay);
+    }
+  }
+}

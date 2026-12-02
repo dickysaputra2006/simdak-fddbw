@@ -1,0 +1,56 @@
+# Dependensi
+node_modules/
+.pnpm-store/
+
+# Hasil build & Next.js (direktori berat jangan masuk Git)
+.next/
+.next-e2e/
+out/
+build/
+dist/
+next-env.d.ts
+.turbo/
+.cache/
+
+# Pengujian & laporan
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Variabel lingkungan (tolak semua .env*, izinkan hanya .env.example)
+.env*
+!.env.example
+
+# Kunci rahasia & kredensial Service Account / OAuth
+*.pem
+*.key
+*.p12
+*service-account*.json
+*credentials*.json
+*client_secret*.json
+secrets/
+
+# Data lokal sementara, ekspor SQL, arsip & berkas cadangan spreadsheet
+.local-data/
+backups/
+tmp/
+temp/
+*.zip
+*.sql.gz
+
+# Editor & berkas sementara OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+.vercel/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

@@ -1,0 +1,401 @@
+@import "tailwindcss";
+
+:root {
+  /* Palet Warna Utama & Aksen */
+  --brand-900: #0b4f3a;
+  --brand-800: #0f5d44;
+  --brand-700: #146c4e;
+  --brand-100-light: #dcf5ea;
+  --brand-100-dark: #16372d;
+
+  --accent-500: #eab308;
+  --accent-600: #d97706;
+  --accent-on-gold: #0f172a;
+
+  /* Permukaan & Teks Netral */
+  --bg-light: #f8fafc;
+  --bg-dark: #0b1412;
+
+  --surface-light: #ffffff;
+  --surface-dark: #12201c;
+
+  --surface-subtle-light: #f1f5f9;
+  --surface-subtle-dark: #172a24;
+
+  --border-light: #e2e8f0;
+  --border-dark: #1f3a32;
+
+  --text-light: #0f172a;
+  --text-dark: #e6f2ee;
+
+  --text-muted-light: #475569;
+  --text-muted-dark: #9fb5ad;
+
+  /* Titik & Segmen Grafik Status Dokumen */
+  --status-approved-dot: #10b981;
+  --status-pending-dot: #f59e0b;
+  --status-revision-dot: #ef4444;
+  --status-unuploaded-dot: #94a3b8;
+
+  /* Pill Status — Mode Terang (Kontras WCAG AA terverifikasi >= 4.5:1) */
+  --status-approved-bg-light: #d1fae5;
+  --status-approved-fg-light: #065f46;
+
+  --status-pending-bg-light: #fef3c7;
+  --status-pending-fg-light: #92400e;
+
+  --status-revision-bg-light: #fee2e2;
+  --status-revision-fg-light: #991b1b;
+
+  --status-unuploaded-bg-light: #f1f5f9;
+  --status-unuploaded-fg-light: #475569;
+
+  /* Pill Status — Mode Gelap (Latar transparan 15% dari warna dot, teks #E6F2EE) */
+  --status-approved-bg-dark: rgb(16 185 129 / 0.15);
+  --status-approved-fg-dark: #e6f2ee;
+
+  --status-pending-bg-dark: rgb(245 158 11 / 0.15);
+  --status-pending-fg-dark: #e6f2ee;
+
+  --status-revision-bg-dark: rgb(239 68 68 / 0.15);
+  --status-revision-fg-dark: #e6f2ee;
+
+  --status-unuploaded-bg-dark: rgb(148 163 184 / 0.15);
+  --status-unuploaded-fg-dark: #e6f2ee;
+
+  /* Progres Unggah (Hijau) & Progres Persetujuan (Emas) */
+  --progress-upload-fill: linear-gradient(90deg, #0b4f3a 0%, #10b981 100%);
+  --progress-approve-fill: linear-gradient(90deg, #d97706 0%, #eab308 100%);
+  --progress-track-light: #e2e8f0;
+  --progress-track-dark: #1f3a32;
+
+  /* Nilai Aktif Default (Mode Terang) */
+  --brand-100: var(--brand-100-light);
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --surface-subtle: var(--surface-subtle-light);
+  --border: var(--border-light);
+  --text: var(--text-light);
+  --text-muted: var(--text-muted-light);
+
+  --status-approved-bg: var(--status-approved-bg-light);
+  --status-approved-fg: var(--status-approved-fg-light);
+  --status-pending-bg: var(--status-pending-bg-light);
+  --status-pending-fg: var(--status-pending-fg-light);
+  --status-revision-bg: var(--status-revision-bg-light);
+  --status-revision-fg: var(--status-revision-fg-light);
+  --status-unuploaded-bg: var(--status-unuploaded-bg-light);
+  --status-unuploaded-fg: var(--status-unuploaded-fg-light);
+
+  --progress-track: var(--progress-track-light);
+  --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #146c4e 100%);
+
+  /* Fallback untuk peramban tanpa dukungan light-dark() */
+  @media (prefers-color-scheme: dark) {
+    --brand-100: var(--brand-100-dark);
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --surface-subtle: var(--surface-subtle-dark);
+    --border: var(--border-dark);
+    --text: var(--text-dark);
+    --text-muted: var(--text-muted-dark);
+
+    --status-approved-bg: var(--status-approved-bg-dark);
+    --status-approved-fg: var(--status-approved-fg-dark);
+    --status-pending-bg: var(--status-pending-bg-dark);
+    --status-pending-fg: var(--status-pending-fg-dark);
+    --status-revision-bg: var(--status-revision-bg-dark);
+    --status-revision-fg: var(--status-revision-fg-dark);
+    --status-unuploaded-bg: var(--status-unuploaded-bg-dark);
+    --status-unuploaded-fg: var(--status-unuploaded-fg-dark);
+
+    --progress-track: var(--progress-track-dark);
+    --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #0b4f3a 100%);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --brand-100: light-dark(var(--brand-100-light), var(--brand-100-dark));
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+
+    --status-approved-bg: light-dark(
+      var(--status-approved-bg-light),
+      var(--status-approved-bg-dark)
+    );
+    --status-approved-fg: light-dark(
+      var(--status-approved-fg-light),
+      var(--status-approved-fg-dark)
+    );
+    --status-pending-bg: light-dark(var(--status-pending-bg-light), var(--status-pending-bg-dark));
+    --status-pending-fg: light-dark(var(--status-pending-fg-light), var(--status-pending-fg-dark));
+    --status-revision-bg: light-dark(
+      var(--status-revision-bg-light),
+      var(--status-revision-bg-dark)
+    );
+    --status-revision-fg: light-dark(
+      var(--status-revision-fg-light),
+      var(--status-revision-fg-dark)
+    );
+    --status-unuploaded-bg: light-dark(
+      var(--status-unuploaded-bg-light),
+      var(--status-unuploaded-bg-dark)
+    );
+    --status-unuploaded-fg: light-dark(
+      var(--status-unuploaded-fg-light),
+      var(--status-unuploaded-fg-dark)
+    );
+
+    --progress-track: light-dark(var(--progress-track-light), var(--progress-track-dark));
+  }
+
+  color-scheme: light dark;
+  accent-color: var(--brand-700);
+
+  /* Sinkronisasi <meta name="color-scheme"> ke properti CSS :root */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #0b4f3a 100%);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #146c4e 100%);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --brand-100: var(--brand-100-dark);
+  --bg: var(--bg-dark);
+  --surface: var(--surface-dark);
+  --surface-subtle: var(--surface-subtle-dark);
+  --border: var(--border-dark);
+  --text: var(--text-dark);
+  --text-muted: var(--text-muted-dark);
+  --status-approved-bg: var(--status-approved-bg-dark);
+  --status-approved-fg: var(--status-approved-fg-dark);
+  --status-pending-bg: var(--status-pending-bg-dark);
+  --status-pending-fg: var(--status-pending-fg-dark);
+  --status-revision-bg: var(--status-revision-bg-dark);
+  --status-revision-fg: var(--status-revision-fg-dark);
+  --status-unuploaded-bg: var(--status-unuploaded-bg-dark);
+  --status-unuploaded-fg: var(--status-unuploaded-fg-dark);
+  --progress-track: var(--progress-track-dark);
+  --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #0b4f3a 100%);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --brand-100: var(--brand-100-light);
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --surface-subtle: var(--surface-subtle-light);
+  --border: var(--border-light);
+  --text: var(--text-light);
+  --text-muted: var(--text-muted-light);
+  --status-approved-bg: var(--status-approved-bg-light);
+  --status-approved-fg: var(--status-approved-fg-light);
+  --status-pending-bg: var(--status-pending-bg-light);
+  --status-pending-fg: var(--status-pending-fg-light);
+  --status-revision-bg: var(--status-revision-bg-light);
+  --status-revision-fg: var(--status-revision-fg-light);
+  --status-unuploaded-bg: var(--status-unuploaded-bg-light);
+  --status-unuploaded-fg: var(--status-unuploaded-fg-light);
+  --progress-track: var(--progress-track-light);
+  --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #146c4e 100%);
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-jakarta), Inter, system-ui, sans-serif;
+}
+
+button,
+input:where([type="button"], [type="reset"], [type="submit"]) {
+  appearance: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Indikator fokus keyboard yang jelas minimal 2px */
+:where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: 2px;
+}
+
+/* Utilitas tersembunyi visual untuk pembaca layar & skip link */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Penanganan scroll modal native <dialog> tanpa mengunci body */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgb(11 20 18 / 0.55);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Elemen native <progress> kustom untuk varian Unggah & Setuju */
+progress.simdak-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  background: var(--progress-track);
+}
+
+progress.simdak-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.simdak-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill, var(--progress-upload-fill));
+  border-radius: 9999px;
+  transition: inline-size 0.3s ease;
+}
+
+progress.simdak-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill, var(--progress-upload-fill));
+  border-radius: 9999px;
+  transition: inline-size 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.simdak-progress::-webkit-progress-value {
+    transition: none;
+  }
+
+  progress.simdak-progress::-moz-progress-bar {
+    transition: none;
+  }
+}
+
+/* Dukungan Mode Kontras Tinggi Windows */
+@media (forced-colors: active) {
+  :root {
+    --bg: Canvas;
+    --surface: Canvas;
+    --surface-subtle: Canvas;
+    --border: CanvasText;
+    --text: CanvasText;
+    --text-muted: GrayText;
+  }
+
+  :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  progress.simdak-progress {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Pembungkus tabel responsif dengan Container Query dan tinggi gulir terbatasi agar header tetap menempel */
+.simdak-table-wrapper {
+  container-type: inline-size;
+  max-inline-size: 100%;
+  max-block-size: 65vh;
+  overflow: auto;
+}
+
+.simdak-doc-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  & thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    background: var(--surface-subtle);
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+}
+
+@container (width < 640px) {
+  .simdak-doc-table {
+    & thead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & tbody,
+    & tr,
+    & th,
+    & td {
+      display: block;
+      inline-size: 100%;
+    }
+
+    & tbody tr {
+      padding: 0.75rem 1rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    & tbody th,
+    & tbody td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.25rem 0;
+      border: 0;
+      text-align: end;
+    }
+
+    & tbody :is(th, td)::before {
+      font-weight: 600;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-align: start;
+      flex-shrink: 0;
+    }
+
+    & tbody > :nth-child(n) > :nth-child(1)::before {
+      content: var(--label-code, "Kode");
+    }
+    & tbody > :nth-child(n) > :nth-child(2)::before {
+      content: var(--label-name, "Nama Dokumen");
+    }
+    & tbody > :nth-child(n) > :nth-child(3)::before {
+      content: var(--label-criterion, "Kriteria");
+    }
+    & tbody > :nth-child(n) > :nth-child(4)::before {
+      content: var(--label-subcriterion, "Subkriteria");
+    }
+    & tbody > :nth-child(n) > :nth-child(5)::before {
+      content: var(--label-status, "Status");
+    }
+    & tbody > :nth-child(n) > :nth-child(6)::before {
+      content: var(--label-version, "Versi");
+    }
+    & tbody > :nth-child(n) > :nth-child(7)::before {
+      content: var(--label-updated, "Diperbarui");
+    }
+    & tbody > :nth-child(n) > :nth-child(8)::before {
+      content: var(--label-action, "Aksi");
+    }
+  }
+}

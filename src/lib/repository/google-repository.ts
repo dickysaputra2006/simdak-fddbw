@@ -1,0 +1,1404 @@
+import crypto from "node:crypto";
+import { MOCK_KRITERIA_LIST, MOCK_SUBKRITERIA_LIST } from "@/lib/repository/mock/criteria-catalog";
+import {
+  RepositoryConflictError,
+  RepositoryValidationError,
+  type CreateDocumentInput,
+  type DocumentListQuery,
+  type DocumentRepository,
+  type ProdiUpdateInput,
+} from "@/lib/repository";
+import {
+  applyTwoSidedVerificationVote,
+  clearVotesForVersion,
+  getVotesForVersion,
+  recordUploadHistory,
+  recordVerificationHistory,
+} from "@/features/governance/store";
+import { listProdiSections } from "@/features/master-data/master-store";
+import { isMysqlConfigured } from "@/lib/db/mysql";
+import { getEffectiveGoogleConfigSync } from "@/features/settings/settings-store";
+import { DEMO_USERS } from "@/lib/domain/demo-users";
+import { DEFAULT_INSTRUMEN, INITIAL_PRODI_LIST } from "@/features/master-data/prodi-catalog";
+import { assertAuthorized } from "@/lib/authz/authorize";
+import {
+  validateUploadedFileInput,
+  validateUploadTransition,
+} from "@/features/documents/state-machine";
+import type {
+  AllowedMimeType,
+  AuditLogEntry,
+  CriteriaIconName,
+  CriterionStats,
+  Doc,
+  DocDetail,
+  DocStatus,
+  DocVersion,
+  Instrumen,
+  Kriteria,
+  NewNote,
+  Note,
+  NoteKind,
+  NotificationItem,
+  Page,
+  Prodi,
+  Role,
+  Stats,
+  StatusAction,
+  Subkriteria,
+  UploadedFile,
+  UserProfile,
+  VerificationSide,
+} from "@/lib/domain/types";
+import { computeStatusFromVotes } from "@/features/verification/rules";
+import { calculateCriteriaStats, calculateStats, filterDocsByScope } from "@/lib/stats";
+import {
+  GoogleNetworkError,
+  isTransientNetworkError,
+  withExponentialBackoff,
+  type BackoffOptions,
+} from "@/lib/google/backoff";
+import { GoogleReadCache } from "@/lib/google/cache";
+import { type GoogleIntegrationConfig } from "@/lib/google/config";
+import {
+  DriveService,
+  GoogleApisDriveTransport,
+  type DriveTransport,
+} from "@/lib/google/drive-client";
+import { formatSheetBoolean, parseSheetBoolean, SHEET_TAB_NAMES } from "@/lib/google/sheets-schema";
+import {
+  GoogleApisSheetsTransport,
+  type SheetRangeValues,
+  type SheetsTransport,
+} from "@/lib/google/sheets-client";
+
+export interface OrphanDriveFileRecord {
+  driveFileId: string;
+  docId: string;
+  versionId: string;
+  occurredAt: string;
+  reason: string;
+}
+
+interface ParsedSheetsSnapshot {
+  instrumen: Instrumen;
+  prodiList: Prodi[];
+  criteriaList: Kriteria[];
+  subcriteriaList: Subkriteria[];
+  docs: Array<{ doc: Doc; sheetRowNumber: number }>;
+  versions: DocVersion[];
+  versionRowNumberById: Map<string, number>;
+  notes: Note[];
+  users: UserProfile[];
+  auditLogs: AuditLogEntry[];
+  notifications: Array<{ item: NotificationItem; sheetRowNumber: number }>;
+}
+
+const SNAPSHOT_CACHE_KEY = "sheets_full_snapshot";
+const DEFAULT_STALE_FALLBACK_MAX_AGE_MS = 5 * 60_000;
+
+export interface GoogleDocumentRepositoryOptions {
+  config?: GoogleIntegrationConfig;
+  sheetsTransport?: SheetsTransport;
+  driveTransport?: DriveTransport;
+  cacheTtlMs?: number;
+  staleFallbackMaxAgeMs?: number;
+  chunkSizeBytes?: number;
+  backoffOptions?: BackoffOptions;
+}
+
+export class GoogleDocumentRepository implements DocumentRepository {
+  private readonly config: GoogleIntegrationConfig;
+  private readonly sheetsTransport: SheetsTransport;
+  private readonly driveService: DriveService;
+  private readonly cache: GoogleReadCache;
+  private readonly staleFallbackMaxAgeMs: number;
+  private readonly backoffOptions: BackoffOptions;
+  private readonly orphanFiles: OrphanDriveFileRecord[] = [];
+  private inFlightSnapshot: Promise<ParsedSheetsSnapshot> | null = null;
+  private lastGoodSnapshot: { value: ParsedSheetsSnapshot; savedAt: number } | null = null;
+
+  constructor(options: GoogleDocumentRepositoryOptions = {}) {
+    this.config = options.config ?? getEffectiveGoogleConfigSync();
+    this.sheetsTransport = options.sheetsTransport ?? new GoogleApisSheetsTransport(this.config);
+    const driveTransport = options.driveTransport ?? new GoogleApisDriveTransport(this.config);
+    this.backoffOptions = options.backoffOptions ?? {};
+    this.driveService = new DriveService({
+      rootFolderId: this.config.driveRootFolderId || "ROOT-FOLDER-SIMDAK",
+      transport: driveTransport,
+      chunkSizeBytes: options.chunkSizeBytes,
+      backoffOptions: this.backoffOptions,
+    });
+    this.cache = new GoogleReadCache(options.cacheTtlMs ?? 5_000);
+    this.staleFallbackMaxAgeMs = options.staleFallbackMaxAgeMs ?? DEFAULT_STALE_FALLBACK_MAX_AGE_MS;
+  }
+
+  getOrphanDriveFiles(): readonly OrphanDriveFileRecord[] {
+    return this.orphanFiles;
+  }
+
+  invalidateCache(): void {
+    this.cache.invalidateAll();
+    this.inFlightSnapshot = null;
+    this.lastGoodSnapshot = null;
+  }
+
+  private async loadSnapshot(forceRefresh = false): Promise<ParsedSheetsSnapshot> {
+    if (!forceRefresh) {
+      const cached = this.cache.get<ParsedSheetsSnapshot>(SNAPSHOT_CACHE_KEY);
+      if (cached) {
+        return cached;
+      }
+      if (this.inFlightSnapshot) {
+        return this.inFlightSnapshot;
+      }
+    }
+
+    const fetchAndParse = async (): Promise<ParsedSheetsSnapshot> => {
+      try {
+        const ranges = SHEET_TAB_NAMES.map((tab) => `${tab}!A2:Z2000`);
+        const rawMap = await withExponentialBackoff(
+          () => this.sheetsTransport.batchGetRanges(ranges),
+          this.backoffOptions,
+        );
+        const snapshot = this.parseRawSnapshot(rawMap);
+        this.cache.set(SNAPSHOT_CACHE_KEY, snapshot);
+        this.lastGoodSnapshot = { value: snapshot, savedAt: Date.now() };
+        return snapshot;
+      } catch (err) {
+        if (
+          !forceRefresh &&
+          (err instanceof GoogleNetworkError || isTransientNetworkError(err)) &&
+          this.lastGoodSnapshot &&
+          Date.now() - this.lastGoodSnapshot.savedAt <= this.staleFallbackMaxAgeMs
+        ) {
+          return this.lastGoodSnapshot.value;
+        }
+        throw err;
+      }
+    };
+
+    if (forceRefresh) {
+      return fetchAndParse();
+    }
+
+    const promise = fetchAndParse().finally(() => {
+      if (this.inFlightSnapshot === promise) {
+        this.inFlightSnapshot = null;
+      }
+    });
+    this.inFlightSnapshot = promise;
+    return promise;
+  }
+
+  private parseRawSnapshot(rawMap: Record<string, string[][]>): ParsedSheetsSnapshot {
+    const instrumenRows = rawMap["Instrumen!A2:Z2000"] ?? [];
+    const firstInstrumen = instrumenRows[0];
+    const instrumen: Instrumen = firstInstrumen
+      ? {
+          instrumenId: firstInstrumen[0] || DEFAULT_INSTRUMEN.instrumenId,
+          nama: firstInstrumen[1] || DEFAULT_INSTRUMEN.nama,
+          versi: firstInstrumen[2] || DEFAULT_INSTRUMEN.versi,
+          jumlahKriteria:
+            Number.parseInt(firstInstrumen[3] ?? "9", 10) || DEFAULT_INSTRUMEN.jumlahKriteria,
+          simulasi: parseSheetBoolean(firstInstrumen[4] ?? "TRUE"),
+        }
+      : { ...DEFAULT_INSTRUMEN };
+
+    const prodiRows = rawMap["Prodi!A2:Z2000"] ?? [];
+    const prodiList: Prodi[] =
+      prodiRows.length > 0
+        ? prodiRows
+            .filter((r) => Boolean(r[0]))
+            .map((r) => ({
+              prodiId: r[0]!,
+              kodeProdi: r[1] || "4",
+              nama: r[2] || r[0]!,
+              aktif: parseSheetBoolean(r[3]),
+              instrumenId: r[4] || instrumen.instrumenId,
+              driveFolderId: r[5] || undefined,
+            }))
+        : INITIAL_PRODI_LIST.map((p) => ({ ...p }));
+
+    const kriteriaRows = rawMap["Kriteria!A2:Z2000"] ?? [];
+    const criteriaList: Kriteria[] =
+      kriteriaRows.length > 0
+        ? kriteriaRows
+            .filter((r) => Boolean(r[0]))
+            .map((r) => ({
+              kriteriaId: r[0]!,
+              instrumenId: r[1] || instrumen.instrumenId,
+              nama: r[2] || r[0]!,
+              urutan: Number.parseInt(r[3] ?? "1", 10) || 1,
+              ikon: (r[4] as CriteriaIconName) || "book-open",
+            }))
+        : MOCK_KRITERIA_LIST.map((k) => ({ ...k }));
+
+    const subkriteriaRows = rawMap["Subkriteria!A2:Z2000"] ?? [];
+    const subcriteriaList: Subkriteria[] =
+      subkriteriaRows.length > 0
+        ? subkriteriaRows
+            .filter((r) => Boolean(r[0]))
+            .map((r) => ({
+              subkriteriaId: r[0]!,
+              kriteriaId: r[1] || "",
+              nama: r[2] || r[0]!,
+              urutan: Number.parseInt(r[3] ?? "1", 10) || 1,
+            }))
+        : MOCK_SUBKRITERIA_LIST.map((s) => ({ ...s }));
+
+    const docRows = rawMap["Documents!A2:Z2000"] ?? [];
+    const docs: Array<{ doc: Doc; sheetRowNumber: number }> = [];
+    docRows.forEach((r, idx) => {
+      if (!r[0]) {
+        return;
+      }
+      docs.push({
+        sheetRowNumber: idx + 2,
+        doc: {
+          docId: r[0],
+          prodiId: r[1] || "TI",
+          kriteriaId: r[2] || "K1",
+          subkriteriaId: r[3] || "K1.1",
+          namaDokumen: r[4] || r[0],
+          status: (r[5] as DocStatus) || "BELUM_DIUNGGAH",
+          versiTerkini: r[6] || "-",
+          currentVersionId: r[7] || "",
+          deskripsi: r[8] || "",
+          diperbaruiPada: r[9] || "-",
+          rowVersion: Number.parseInt(r[10] ?? "1", 10) || 1,
+        },
+      });
+    });
+
+    const versionRows = rawMap["Versions!A2:Z2000"] ?? [];
+    const versions: DocVersion[] = [];
+    const versionRowNumberById = new Map<string, number>();
+    versionRows.forEach((r, idx) => {
+      if (!r[0]) {
+        return;
+      }
+      const versionId = r[0];
+      versionRowNumberById.set(versionId, idx + 2);
+      versions.push({
+        versionId,
+        docId: r[1] || "",
+        nomorVersi: Number.parseInt(r[2] ?? "1", 10) || 1,
+        driveFileId: r[3] || "",
+        namaBerkas: r[4] || "",
+        mimeType: (r[5] as AllowedMimeType) || "application/pdf",
+        ukuranByte: Number.parseInt(r[6] ?? "0", 10) || 0,
+        diunggahOleh: r[7] || "",
+        diunggahPada: r[8] || "",
+        deskripsi: r[9] || "",
+        sha256: r[10] || "",
+      });
+    });
+
+    const noteRows = rawMap["Notes!A2:Z2000"] ?? [];
+    const notes: Note[] = noteRows
+      .filter((r) => Boolean(r[0]))
+      .map((r) => ({
+        noteId: r[0]!,
+        docId: r[1] || "",
+        versionId: r[2] || "",
+        penulis: r[3] || "",
+        peranPenulis: (r[4] as Role) || "DEKAN",
+        jenis: (r[5] as NoteKind) || "VERIFIKASI",
+        isi: r[6] || "",
+        dibuatPada: r[7] || "",
+      }));
+
+    const userRows = rawMap["Users!A2:Z2000"] ?? [];
+    const users: UserProfile[] =
+      userRows.length > 0
+        ? userRows
+            .filter((r) => Boolean(r[0]) && Boolean(r[1]))
+            .map((r) => ({
+              userId: r[0]!,
+              email: r[1]!.trim().toLowerCase(),
+              nama: r[2] || r[1]!,
+              role: (r[3] as Role) || "OPERATOR_PRODI",
+              prodiId: r[4]?.trim() ? r[4].trim() : undefined,
+              aktif: parseSheetBoolean(r[5]),
+            }))
+        : Object.values(DEMO_USERS).map((u) => ({ ...u }));
+
+    const auditRows = rawMap["AuditLog!A2:Z2000"] ?? [];
+    const auditLogs: AuditLogEntry[] = auditRows
+      .filter((r) => Boolean(r[0]))
+      .map((r) => ({
+        logId: r[0]!,
+        waktu: r[1] || "",
+        userId: r[2] || "",
+        aksi: r[3] || "",
+        entitas: r[4] || "Documents",
+        entitasId: r[5] || "",
+        sebelum: r[6] || "",
+        sesudah: r[7] || "",
+      }));
+
+    const notifRows = rawMap["Notifications!A2:Z2000"] ?? [];
+    const notifications: Array<{ item: NotificationItem; sheetRowNumber: number }> = [];
+    notifRows.forEach((r, idx) => {
+      if (!r[0]) {
+        return;
+      }
+      notifications.push({
+        sheetRowNumber: idx + 2,
+        item: {
+          notifId: r[0],
+          userId: r[1] || "",
+          docId: r[2] || "",
+          pesan: r[3] || "",
+          dibaca: parseSheetBoolean(r[4]),
+          dibuatPada: r[5] || "",
+        },
+      });
+    });
+
+    return {
+      instrumen,
+      prodiList,
+      criteriaList,
+      subcriteriaList,
+      docs,
+      versions,
+      versionRowNumberById,
+      notes,
+      users,
+      auditLogs,
+      notifications,
+    };
+  }
+
+  async getInstrumen(instrumenId?: string): Promise<Instrumen> {
+    const snap = await this.loadSnapshot();
+    if (instrumenId && instrumenId !== snap.instrumen.instrumenId) {
+      return { ...snap.instrumen, instrumenId };
+    }
+    return { ...snap.instrumen };
+  }
+
+  async listProdi(): Promise<Prodi[]> {
+    const snap = await this.loadSnapshot();
+    return snap.prodiList.map((p) => ({ ...p }));
+  }
+
+  async updateProdi(prodiId: string, patch: ProdiUpdateInput, by: UserProfile): Promise<Prodi> {
+    const snap = await this.loadSnapshot(true);
+    const index = snap.prodiList.findIndex(
+      (p) => p.prodiId.toUpperCase() === prodiId.trim().toUpperCase(),
+    );
+    if (index < 0) {
+      throw new RepositoryValidationError(`Program Studi tidak ditemukan: ${prodiId}`);
+    }
+
+    const current = snap.prodiList[index]!;
+    const updated: Prodi = {
+      ...current,
+      nama:
+        patch.nama !== undefined && patch.nama.trim().length > 0 ? patch.nama.trim() : current.nama,
+      instrumenId:
+        patch.instrumenId !== undefined && patch.instrumenId.trim().length > 0
+          ? patch.instrumenId.trim()
+          : current.instrumenId,
+      aktif: patch.aktif !== undefined ? patch.aktif : current.aktif,
+    };
+
+    const sheetRowNumber = index + 2;
+    const updatedRow: string[] = [
+      updated.prodiId,
+      updated.kodeProdi,
+      updated.nama,
+      formatSheetBoolean(updated.aktif),
+      updated.instrumenId,
+    ];
+
+    await withExponentialBackoff(
+      () =>
+        this.sheetsTransport.batchUpdateRanges([
+          { range: `Prodi!A${sheetRowNumber}:E${sheetRowNumber}`, values: [updatedRow] },
+        ]),
+      this.backoffOptions,
+    );
+
+    const nowIso = new Date().toISOString();
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      "UBAH_PRODI",
+      "Prodi",
+      updated.prodiId,
+      `${current.nama} (aktif=${current.aktif}, instrumen=${current.instrumenId})`,
+      `${updated.nama} (aktif=${updated.aktif}, instrumen=${updated.instrumenId})`,
+    ];
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+
+    this.invalidateCache();
+    return { ...updated };
+  }
+
+  async listCriteria(prodiId: string): Promise<Kriteria[]> {
+    const snap = await this.loadSnapshot();
+    const prodi = snap.prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
+    if (!prodi || !prodi.aktif) {
+      return [];
+    }
+    return snap.criteriaList.map((k) => ({ ...k }));
+  }
+
+  async listSubcriteria(kriteriaId?: string, prodiId?: string): Promise<Subkriteria[]> {
+    if (prodiId && isMysqlConfigured()) {
+      const sections = await listProdiSections(prodiId, false, kriteriaId);
+      return sections.map((s) => ({
+        subkriteriaId: s.subkriteriaId,
+        kriteriaId: s.kriteriaId,
+        nama: s.nama,
+        urutan: s.urutan,
+      }));
+    }
+
+    const snap = await this.loadSnapshot();
+    const filtered = kriteriaId
+      ? snap.subcriteriaList.filter((s) => s.kriteriaId.toUpperCase() === kriteriaId.toUpperCase())
+      : snap.subcriteriaList;
+    return filtered.map((s) => ({ ...s }));
+  }
+
+  async listDocuments(q: DocumentListQuery): Promise<Page<Doc>> {
+    const snap = await this.loadSnapshot();
+    const allDocs = snap.docs.map((entry) => entry.doc);
+
+    const searchNormalized = q.search?.trim().toLowerCase() ?? "";
+    const filtered = allDocs.filter((doc) => {
+      if (doc.prodiId.toUpperCase() !== q.prodiId.toUpperCase()) {
+        return false;
+      }
+      if (q.kriteriaId && doc.kriteriaId.toUpperCase() !== q.kriteriaId.toUpperCase()) {
+        return false;
+      }
+      if (q.subkriteriaId && doc.subkriteriaId.toUpperCase() !== q.subkriteriaId.toUpperCase()) {
+        return false;
+      }
+      if (q.status && doc.status !== q.status) {
+        return false;
+      }
+      if (searchNormalized.length > 0) {
+        const hay =
+          `${doc.docId} ${doc.namaDokumen} ${doc.subkriteriaId} ${doc.kriteriaId}`.toLowerCase();
+        if (!hay.includes(searchNormalized)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const pageSize = q.pageSize && q.pageSize > 0 ? q.pageSize : 25;
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, q.page ?? 1), totalPages);
+    const startIndex = (page - 1) * pageSize;
+    const items = filtered.slice(startIndex, startIndex + pageSize).map((item) => ({ ...item }));
+
+    return { items, total, page, pageSize, totalPages };
+  }
+
+  async getDocument(docId: string): Promise<DocDetail | null> {
+    const snap = await this.loadSnapshot();
+    const normalizedId = docId.trim().toUpperCase();
+    const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
+    if (!docEntry) {
+      return null;
+    }
+
+    const { doc } = docEntry;
+    const prodi = snap.prodiList.find((p) => p.prodiId === doc.prodiId) ?? snap.prodiList[0]!;
+    const kriteria =
+      snap.criteriaList.find((k) => k.kriteriaId === doc.kriteriaId) ?? snap.criteriaList[0]!;
+    const subkriteria =
+      snap.subcriteriaList.find((s) => s.subkriteriaId === doc.subkriteriaId) ??
+      snap.subcriteriaList[0]!;
+
+    const versions = snap.versions
+      .filter((v) => v.docId === doc.docId)
+      .sort((a, b) => a.nomorVersi - b.nomorVersi)
+      .map((v) => ({ ...v }));
+
+    const notes = snap.notes.filter((n) => n.docId === doc.docId).map((n) => ({ ...n }));
+
+    const effectiveVersionId =
+      doc.currentVersionId ||
+      (versions.length > 0 ? (versions[versions.length - 1]?.versionId ?? "") : "");
+    const verifications = effectiveVersionId
+      ? await getVotesForVersion(doc.docId, effectiveVersionId)
+      : [];
+
+    return {
+      doc: { ...doc },
+      prodi: { ...prodi },
+      kriteria: { ...kriteria },
+      subkriteria: { ...subkriteria },
+      versions,
+      notes,
+      verifications,
+    };
+  }
+
+  async createDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
+    const snap = await this.loadSnapshot(true);
+    const prodi = snap.prodiList.find(
+      (p) => p.prodiId.toUpperCase() === input.prodiId.trim().toUpperCase(),
+    );
+    if (!prodi || !prodi.aktif) {
+      throw new RepositoryValidationError(
+        `Program Studi tidak ditemukan atau belum aktif: ${input.prodiId}`,
+      );
+    }
+
+    const kriteria = snap.criteriaList.find(
+      (k) => k.kriteriaId.toUpperCase() === input.kriteriaId.trim().toUpperCase(),
+    );
+    if (!kriteria) {
+      throw new RepositoryValidationError(`Kriteria tidak valid: ${input.kriteriaId}`);
+    }
+
+    const subkriteria = snap.subcriteriaList.find(
+      (s) =>
+        s.subkriteriaId.toUpperCase() === input.subkriteriaId.trim().toUpperCase() &&
+        s.kriteriaId.toUpperCase() === kriteria.kriteriaId.toUpperCase(),
+    );
+    if (!subkriteria) {
+      throw new RepositoryValidationError(
+        `Subkriteria tidak valid untuk kriteria ${kriteria.kriteriaId}: ${input.subkriteriaId}`,
+      );
+    }
+
+    const trimmedName = input.namaDokumen.trim();
+    if (trimmedName.length < 3) {
+      throw new RepositoryValidationError("Nama dokumen minimal 3 karakter.");
+    }
+
+    const existingNums = snap.docs
+      .filter((entry) => entry.doc.prodiId.toUpperCase() === prodi.prodiId.toUpperCase())
+      .map((entry) => {
+        const match = /-(\d+)$/.exec(entry.doc.docId);
+        return match ? Number.parseInt(match[1] ?? "0", 10) : 0;
+      });
+    const nextNumber = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
+    const docId = `DOC-${prodi.prodiId.toUpperCase()}-${String(nextNumber).padStart(3, "0")}`;
+    const nowIso = new Date().toISOString();
+
+    const newDoc: Doc = {
+      docId,
+      prodiId: prodi.prodiId,
+      kriteriaId: kriteria.kriteriaId,
+      subkriteriaId: subkriteria.subkriteriaId,
+      namaDokumen: trimmedName,
+      status: "BELUM_DIUNGGAH",
+      versiTerkini: "-",
+      currentVersionId: "",
+      deskripsi: input.deskripsi?.trim() || `Kebutuhan bukti ${trimmedName}.`,
+      diperbaruiPada: "-",
+      rowVersion: 1,
+    };
+
+    const docRow: string[] = [
+      newDoc.docId,
+      newDoc.prodiId,
+      newDoc.kriteriaId,
+      newDoc.subkriteriaId,
+      newDoc.namaDokumen,
+      newDoc.status,
+      newDoc.versiTerkini,
+      newDoc.currentVersionId,
+      newDoc.deskripsi,
+      newDoc.diperbaruiPada,
+      String(newDoc.rowVersion),
+    ];
+
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      "TAMBAH_DOKUMEN",
+      "Documents",
+      newDoc.docId,
+      "BELUM_ADA",
+      `BELUM_DIUNGGAH (${newDoc.namaDokumen})`,
+    ];
+
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("Documents", [docRow]),
+      this.backoffOptions,
+    );
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+
+    this.invalidateCache();
+    return newDoc;
+  }
+
+  async createVersion(
+    docId: string,
+    file: UploadedFile,
+    by: UserProfile,
+    expectedRowVersion: number,
+    replyNote?: string,
+  ): Promise<Doc> {
+    const snap = await this.loadSnapshot(true);
+    const normalizedId = docId.trim().toUpperCase();
+    const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
+    if (!docEntry) {
+      throw new Error(`Dokumen ${docId} tidak ditemukan.`);
+    }
+
+    const current = docEntry.doc;
+    if (current.rowVersion !== expectedRowVersion) {
+      throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
+    }
+
+    const uploadTransition = validateUploadTransition(current.status, by.role);
+    if (!uploadTransition.valid || !uploadTransition.nextStatus) {
+      throw new RepositoryValidationError(uploadTransition.error ?? "Transisi unggahan tidak sah.");
+    }
+
+    const maxBytes = this.config.uploadMaxMb * 1024 * 1024;
+    const fileValidation = validateUploadedFileInput({
+      namaBerkas: file.namaBerkas,
+      mimeType: file.mimeType,
+      ukuranByte: file.ukuranByte,
+    });
+    if (!fileValidation.valid) {
+      throw new RepositoryValidationError(fileValidation.error ?? "Berkas tidak valid.");
+    }
+    if (file.ukuranByte > maxBytes) {
+      throw new RepositoryValidationError(
+        `Ukuran berkas melampaui batas maksimum konfigurasi (${this.config.uploadMaxMb} MB).`,
+      );
+    }
+
+    const existingVersions = snap.versions.filter((v) => v.docId === current.docId);
+    const nextVersionNumber = existingVersions.length + 1;
+    const versionId = `${current.docId}-v${nextVersionNumber}`;
+    const nowIso = new Date().toISOString();
+
+    const kriteria = snap.criteriaList.find((k) => k.kriteriaId === current.kriteriaId);
+    const subkriteria = snap.subcriteriaList.find((s) => s.subkriteriaId === current.subkriteriaId);
+
+    const prodiFolderLabel = `Prodi ${current.prodiId}`;
+    const kriteriaFolderLabel = kriteria
+      ? `${kriteria.kriteriaId} ${kriteria.nama}`
+      : current.kriteriaId;
+    const subkriteriaFolderLabel = subkriteria
+      ? `${subkriteria.subkriteriaId} ${subkriteria.nama}`
+      : current.subkriteriaId;
+
+    const rawBytes =
+      file.contentBytes ??
+      new Uint8Array(
+        Buffer.from(`%PDF-1.4\n% SIMDAK FDDBW ${versionId} (${file.ukuranByte} bytes)\n`, "utf8"),
+      );
+
+    // Unggah berkas ke folder subkriteria di Google Drive (resumable upload)
+    const driveUpload = await this.driveService.uploadVersionResumable({
+      prodiFolderLabel,
+      kriteriaFolderLabel,
+      subkriteriaFolderLabel,
+      docId: current.docId,
+      nomorVersi: nextVersionNumber,
+      namaDokumenOrBerkas: file.namaBerkas || current.namaDokumen,
+      mimeType: file.mimeType,
+      content: rawBytes,
+      description: file.deskripsi || current.deskripsi,
+    });
+
+    const updatedDoc: Doc = {
+      ...current,
+      status: uploadTransition.nextStatus,
+      versiTerkini: `v${nextVersionNumber}`,
+      currentVersionId: versionId,
+      deskripsi: file.deskripsi || current.deskripsi,
+      diperbaruiPada: nowIso,
+      rowVersion: current.rowVersion + 1,
+    };
+
+    const newVersionRow: string[] = [
+      versionId,
+      current.docId,
+      String(nextVersionNumber),
+      driveUpload.driveFileId,
+      driveUpload.standardizedFileName,
+      file.mimeType,
+      String(file.ukuranByte),
+      by.nama,
+      nowIso,
+      file.deskripsi || current.deskripsi,
+      file.sha256 ?? driveUpload.sha256,
+    ];
+
+    const updatedDocRow: string[] = [
+      updatedDoc.docId,
+      updatedDoc.prodiId,
+      updatedDoc.kriteriaId,
+      updatedDoc.subkriteriaId,
+      updatedDoc.namaDokumen,
+      updatedDoc.status,
+      updatedDoc.versiTerkini,
+      updatedDoc.currentVersionId,
+      updatedDoc.deskripsi,
+      updatedDoc.diperbaruiPada,
+      String(updatedDoc.rowVersion),
+    ];
+
+    const auditAction = current.status === "BELUM_DIUNGGAH" ? "UNGGAH_BERKAS" : "UNGGAH_VERSI_BARU";
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      auditAction,
+      "Documents",
+      current.docId,
+      `${current.status} (${current.versiTerkini})`,
+      `${updatedDoc.status} (${updatedDoc.versiTerkini})`,
+    ];
+
+    const notifRow: string[] = [
+      `NOTIF-${crypto.randomUUID()}`,
+      DEMO_USERS.DEKAN.userId,
+      current.docId,
+      `Dokumen ${current.docId} (${current.namaDokumen}) ${updatedDoc.versiTerkini} menunggu verifikasi LPM.`,
+      "FALSE",
+      nowIso,
+    ];
+
+    // Catat versi berkas di Google Sheets; bila gagal setelah unggah Drive, tandai berkas yatim
+    try {
+      const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
+      await withExponentialBackoff(
+        () =>
+          this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
+        this.backoffOptions,
+      );
+
+      await withExponentialBackoff(
+        () => this.sheetsTransport.appendRows("Versions", [newVersionRow]),
+        this.backoffOptions,
+      );
+
+      const trimmedReply = replyNote?.trim() ?? "";
+      if (trimmedReply.length > 0) {
+        const replyRow: string[] = [
+          `NOTE-${crypto.randomUUID()}`,
+          current.docId,
+          versionId,
+          by.nama,
+          by.role,
+          "BALASAN_REVISI",
+          trimmedReply,
+          nowIso,
+        ];
+        await withExponentialBackoff(
+          () => this.sheetsTransport.appendRows("Notes", [replyRow]),
+          this.backoffOptions,
+        );
+      }
+
+      await withExponentialBackoff(
+        () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+        this.backoffOptions,
+      );
+      await withExponentialBackoff(
+        () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
+        this.backoffOptions,
+      );
+
+      await recordUploadHistory({
+        docId: current.docId,
+        prodiId: current.prodiId,
+        kriteriaId: current.kriteriaId,
+        versionId,
+        nomorVersi: nextVersionNumber,
+        userId: by.userId,
+        userNama: by.nama,
+        userRole: by.role,
+        namaBerkas: driveUpload.standardizedFileName,
+        ukuranByte: file.ukuranByte,
+        mimeType: file.mimeType,
+        driveFileId: driveUpload.driveFileId,
+        waktu: nowIso,
+      });
+    } catch (sheetErr) {
+      this.orphanFiles.push({
+        driveFileId: driveUpload.driveFileId,
+        docId: current.docId,
+        versionId,
+        occurredAt: nowIso,
+        reason:
+          sheetErr instanceof Error
+            ? sheetErr.message
+            : "Kegagalan penulisan Google Sheets pasca-unggah Drive.",
+      });
+      this.invalidateCache();
+      throw sheetErr;
+    }
+
+    this.invalidateCache();
+    return { ...updatedDoc };
+  }
+
+  async transition(
+    docId: string,
+    action: StatusAction,
+    by: UserProfile,
+    note: string | undefined,
+    expectedRowVersion: number,
+  ): Promise<Doc> {
+    const snap = await this.loadSnapshot(true);
+    const normalizedId = docId.trim().toUpperCase();
+    const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
+    if (!docEntry) {
+      throw new Error(`Dokumen ${docId} tidak ditemukan.`);
+    }
+
+    const current = docEntry.doc;
+    if (current.rowVersion !== expectedRowVersion) {
+      throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
+    }
+
+    const voteOutcome = await applyTwoSidedVerificationVote({
+      doc: current,
+      action,
+      by,
+      note,
+    });
+    if (!voteOutcome.ok) {
+      throw new RepositoryValidationError(voteOutcome.error);
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedDoc: Doc = {
+      ...current,
+      status: voteOutcome.nextStatus,
+      diperbaruiPada: nowIso,
+      rowVersion: current.rowVersion + 1,
+    };
+
+    const updatedDocRow: string[] = [
+      updatedDoc.docId,
+      updatedDoc.prodiId,
+      updatedDoc.kriteriaId,
+      updatedDoc.subkriteriaId,
+      updatedDoc.namaDokumen,
+      updatedDoc.status,
+      updatedDoc.versiTerkini,
+      updatedDoc.currentVersionId,
+      updatedDoc.deskripsi,
+      updatedDoc.diperbaruiPada,
+      String(updatedDoc.rowVersion),
+    ];
+
+    const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
+    await withExponentialBackoff(
+      () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
+      this.backoffOptions,
+    );
+
+    const trimmedNote = note?.trim() ?? "";
+    if (trimmedNote.length > 0) {
+      const noteRow: string[] = [
+        `NOTE-${crypto.randomUUID()}`,
+        current.docId,
+        voteOutcome.versionId,
+        by.nama,
+        by.role,
+        "VERIFIKASI",
+        trimmedNote,
+        nowIso,
+      ];
+      await withExponentialBackoff(
+        () => this.sheetsTransport.appendRows("Notes", [noteRow]),
+        this.backoffOptions,
+      );
+    }
+
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      `${action}_${voteOutcome.sisi}`,
+      "Documents",
+      current.docId,
+      current.status,
+      updatedDoc.status,
+    ];
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+
+    const notifMessage =
+      updatedDoc.status === "DISETUJUI"
+        ? `Dokumen ${current.docId} (${current.namaDokumen}) telah disetujui kedua pihak (Pimpinan dan LPM).`
+        : updatedDoc.status === "PERLU_REVISI"
+          ? `Dokumen ${current.docId} (${current.namaDokumen}) memerlukan revisi (${by.nama}): ${trimmedNote}`
+          : `Pihak ${voteOutcome.sisi === "PIMPINAN" ? "Pimpinan" : "LPM"} menyetujui ${current.docId}; menunggu pihak ${voteOutcome.sisi === "PIMPINAN" ? "LPM" : "Pimpinan"}.`;
+
+    const recipientUserId =
+      updatedDoc.status === "MENUNGGU_VERIFIKASI"
+        ? voteOutcome.sisi === "PIMPINAN"
+          ? DEMO_USERS.LPM.userId
+          : DEMO_USERS.DEKAN.userId
+        : DEMO_USERS.OPERATOR_PRODI.userId;
+
+    const notifRow: string[] = [
+      `NOTIF-${crypto.randomUUID()}`,
+      recipientUserId,
+      current.docId,
+      notifMessage,
+      "FALSE",
+      nowIso,
+    ];
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
+      this.backoffOptions,
+    );
+
+    this.invalidateCache();
+    return { ...updatedDoc };
+  }
+
+  async resetDocumentVerification(
+    docId: string,
+    by: UserProfile,
+    side?: VerificationSide,
+    reason?: string,
+  ): Promise<Doc> {
+    assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
+
+    const snap = await this.loadSnapshot(true);
+    const normalizedId = docId.trim().toUpperCase();
+    const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
+    if (!docEntry) {
+      throw new RepositoryValidationError(`Dokumen ${docId} tidak ditemukan.`);
+    }
+
+    const current = docEntry.doc;
+    const versions = snap.versions
+      .filter((v) => v.docId === current.docId)
+      .sort((a, b) => a.nomorVersi - b.nomorVersi);
+    const targetVersionId =
+      current.currentVersionId ||
+      (versions.length > 0 ? (versions[versions.length - 1]?.versionId ?? "") : "");
+
+    if (!targetVersionId || current.status === "BELUM_DIUNGGAH") {
+      throw new RepositoryValidationError(
+        "Dokumen belum memiliki berkas terunggah untuk direset verifikasinya.",
+      );
+    }
+
+    await clearVotesForVersion(current.docId, targetVersionId, side);
+    const remainingVotes = await getVotesForVersion(current.docId, targetVersionId);
+    const nextStatus = computeStatusFromVotes(remainingVotes);
+    const nowIso = new Date().toISOString();
+
+    const updatedDoc: Doc = {
+      ...current,
+      status: nextStatus,
+      diperbaruiPada: nowIso,
+      rowVersion: current.rowVersion + 1,
+    };
+
+    const updatedDocRow: string[] = [
+      updatedDoc.docId,
+      updatedDoc.prodiId,
+      updatedDoc.kriteriaId,
+      updatedDoc.subkriteriaId,
+      updatedDoc.namaDokumen,
+      updatedDoc.status,
+      updatedDoc.versiTerkini,
+      updatedDoc.currentVersionId,
+      updatedDoc.deskripsi,
+      updatedDoc.diperbaruiPada,
+      String(updatedDoc.rowVersion),
+    ];
+
+    const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
+    await withExponentialBackoff(
+      () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
+      this.backoffOptions,
+    );
+
+    const noteText = reason?.trim() || "Status verifikasi direset oleh Super Admin.";
+    await recordVerificationHistory({
+      docId: current.docId,
+      prodiId: current.prodiId,
+      versionId: targetVersionId,
+      sisi: side ?? "SEMUA",
+      userId: by.userId,
+      userNama: by.nama,
+      userRole: by.role,
+      keputusan: "RESET_ADMIN",
+      catatan: noteText,
+      waktu: nowIso,
+    });
+
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      "HAPUS_VERIFIKASI",
+      "Verifikasi",
+      current.docId,
+      current.status,
+      updatedDoc.status,
+    ];
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+
+    this.invalidateCache();
+    return { ...updatedDoc };
+  }
+
+  async deleteDocumentOrFile(
+    docId: string,
+    mode: "file" | "document",
+    by: UserProfile,
+    reason?: string,
+  ): Promise<{ deleted: boolean; doc: Doc | null }> {
+    assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
+
+    const snap = await this.loadSnapshot(true);
+    const normalizedId = docId.trim().toUpperCase();
+    const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
+    if (!docEntry) {
+      throw new RepositoryValidationError(`Dokumen ${docId} tidak ditemukan.`);
+    }
+
+    const current = docEntry.doc;
+    const nowIso = new Date().toISOString();
+    const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
+
+    if (mode === "document") {
+      const emptyRow = new Array<string>(11).fill("");
+      await withExponentialBackoff(
+        () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [emptyRow] }]),
+        this.backoffOptions,
+      );
+      if (current.currentVersionId) {
+        await clearVotesForVersion(current.docId, current.currentVersionId);
+      }
+
+      const auditRow: string[] = [
+        `LOG-${crypto.randomUUID()}`,
+        nowIso,
+        by.userId,
+        "HAPUS_DOKUMEN",
+        "Documents",
+        current.docId,
+        `${current.status} (${current.versiTerkini})`,
+        reason?.trim() ? `DIHAPUS (${reason.trim()})` : "DIHAPUS",
+      ];
+      await withExponentialBackoff(
+        () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+        this.backoffOptions,
+      );
+
+      this.invalidateCache();
+      return { deleted: true, doc: null };
+    }
+
+    const versions = snap.versions
+      .filter((v) => v.docId === current.docId)
+      .sort((a, b) => a.nomorVersi - b.nomorVersi);
+    if (versions.length === 0) {
+      throw new RepositoryValidationError("Dokumen belum memiliki berkas versi untuk dihapus.");
+    }
+
+    const removed = versions.pop()!;
+    await clearVotesForVersion(current.docId, removed.versionId);
+
+    const prevVersion = versions[versions.length - 1];
+    let updatedDoc: Doc;
+    if (prevVersion) {
+      const prevVotes = await getVotesForVersion(current.docId, prevVersion.versionId);
+      updatedDoc = {
+        ...current,
+        status: computeStatusFromVotes(prevVotes),
+        versiTerkini: `v${prevVersion.nomorVersi}`,
+        currentVersionId: prevVersion.versionId,
+        diperbaruiPada: prevVersion.diunggahPada,
+        rowVersion: current.rowVersion + 1,
+      };
+    } else {
+      updatedDoc = {
+        ...current,
+        status: "BELUM_DIUNGGAH",
+        versiTerkini: "-",
+        currentVersionId: "",
+        diperbaruiPada: "-",
+        rowVersion: current.rowVersion + 1,
+      };
+    }
+
+    const updatedDocRow: string[] = [
+      updatedDoc.docId,
+      updatedDoc.prodiId,
+      updatedDoc.kriteriaId,
+      updatedDoc.subkriteriaId,
+      updatedDoc.namaDokumen,
+      updatedDoc.status,
+      updatedDoc.versiTerkini,
+      updatedDoc.currentVersionId,
+      updatedDoc.deskripsi,
+      updatedDoc.diperbaruiPada,
+      String(updatedDoc.rowVersion),
+    ];
+
+    const batchRanges: SheetRangeValues[] = [{ range: docRange, values: [updatedDocRow] }];
+    const removedRowNumber = snap.versionRowNumberById.get(removed.versionId);
+    if (removedRowNumber) {
+      batchRanges.push({
+        range: `Versions!A${removedRowNumber}:K${removedRowNumber}`,
+        values: [new Array<string>(11).fill("")],
+      });
+    }
+
+    await withExponentialBackoff(
+      () => this.sheetsTransport.batchUpdateRanges(batchRanges),
+      this.backoffOptions,
+    );
+
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      "HAPUS_BERKAS",
+      "Versions",
+      current.docId,
+      `${current.status} (${removed.versionId})`,
+      `${updatedDoc.status} (${updatedDoc.versiTerkini})`,
+    ];
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+
+    this.invalidateCache();
+    return { deleted: true, doc: { ...updatedDoc } };
+  }
+
+  async addNote(docId: string, note: NewNote, by: UserProfile): Promise<Note> {
+    const snap = await this.loadSnapshot(true);
+    const normalizedId = docId.trim().toUpperCase();
+    const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
+    if (!docEntry) {
+      throw new Error(`Dokumen ${docId} tidak ditemukan.`);
+    }
+
+    const trimmed = note.isi.trim();
+    if (trimmed.length === 0) {
+      throw new RepositoryValidationError("Isi catatan tidak boleh kosong.");
+    }
+
+    const current = docEntry.doc;
+    const nowIso = new Date().toISOString();
+    const created: Note = {
+      noteId: `NOTE-${crypto.randomUUID()}`,
+      docId: current.docId,
+      versionId: note.versionId ?? (current.currentVersionId || `${current.docId}-v1`),
+      penulis: by.nama,
+      peranPenulis: by.role,
+      jenis: note.jenis,
+      isi: trimmed,
+      dibuatPada: nowIso,
+    };
+
+    const noteRow: string[] = [
+      created.noteId,
+      created.docId,
+      created.versionId,
+      created.penulis,
+      created.peranPenulis,
+      created.jenis,
+      created.isi,
+      created.dibuatPada,
+    ];
+
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      nowIso,
+      by.userId,
+      `TAMBAH_CATATAN_${note.jenis}`,
+      "Notes",
+      current.docId,
+      "-",
+      trimmed.slice(0, 80),
+    ];
+
+    const recipientUserId =
+      by.role === "OPERATOR_PRODI" ? DEMO_USERS.DEKAN.userId : DEMO_USERS.OPERATOR_PRODI.userId;
+
+    const notifRow: string[] = [
+      `NOTIF-${crypto.randomUUID()}`,
+      recipientUserId,
+      current.docId,
+      `Catatan baru dari ${by.nama} pada ${current.docId}: ${trimmed.slice(0, 80)}`,
+      "FALSE",
+      nowIso,
+    ];
+
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("Notes", [noteRow]),
+      this.backoffOptions,
+    );
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
+      this.backoffOptions,
+    );
+
+    this.invalidateCache();
+    return { ...created };
+  }
+
+  async stats(scope: { prodiId?: string; kriteriaId?: string }): Promise<Stats> {
+    const snap = await this.loadSnapshot();
+    const docs = snap.docs.map((entry) => entry.doc);
+    const scopedDocs = filterDocsByScope(docs, scope);
+    return calculateStats(scopedDocs);
+  }
+
+  async listCriteriaStats(prodiId: string): Promise<CriterionStats[]> {
+    const snap = await this.loadSnapshot();
+    const prodi = snap.prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
+    if (!prodi || !prodi.aktif) {
+      return [];
+    }
+    const docs = snap.docs.map((entry) => entry.doc);
+    const prodiDocs = filterDocsByScope(docs, { prodiId: prodi.prodiId });
+    return calculateCriteriaStats(snap.criteriaList, prodiDocs);
+  }
+
+  async listRecentDocuments(prodiId: string, limit = 5): Promise<Doc[]> {
+    const snap = await this.loadSnapshot();
+    const docs = snap.docs.map((entry) => entry.doc);
+    const prodiDocs = filterDocsByScope(docs, { prodiId }).filter(
+      (d) => d.status !== "BELUM_DIUNGGAH",
+    );
+    return prodiDocs.slice(0, limit).map((item) => ({ ...item }));
+  }
+
+  async listRecentActivity(prodiId: string, limit = 10): Promise<AuditLogEntry[]> {
+    const snap = await this.loadSnapshot();
+    const prefix = `DOC-${prodiId.toUpperCase()}-`;
+    return snap.auditLogs
+      .filter((entry) => entry.entitasId.startsWith(prefix))
+      .slice(0, limit)
+      .map((entry) => ({ ...entry }));
+  }
+
+  async listAuditLogs(limit = 50): Promise<AuditLogEntry[]> {
+    const snap = await this.loadSnapshot();
+    return snap.auditLogs.slice(0, limit).map((entry) => ({ ...entry }));
+  }
+
+  async recordAuditLog(entry: Omit<AuditLogEntry, "logId" | "waktu">): Promise<void> {
+    const auditRow: string[] = [
+      `LOG-${crypto.randomUUID()}`,
+      new Date().toISOString(),
+      entry.userId,
+      entry.aksi,
+      entry.entitas,
+      entry.entitasId,
+      entry.sebelum,
+      entry.sesudah,
+    ];
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
+      this.backoffOptions,
+    );
+    this.invalidateCache();
+  }
+
+  async listNotifications(userId: string): Promise<NotificationItem[]> {
+    const snap = await this.loadSnapshot();
+    return snap.notifications
+      .map((n) => n.item)
+      .filter((item) => item.userId === userId)
+      .map((item) => ({ ...item }));
+  }
+
+  async markNotificationsRead(userId: string): Promise<void> {
+    const snap = await this.loadSnapshot(true);
+    const updates: SheetRangeValues[] = [];
+
+    for (const entry of snap.notifications) {
+      if (entry.item.userId === userId && !entry.item.dibaca) {
+        const updatedRow: string[] = [
+          entry.item.notifId,
+          entry.item.userId,
+          entry.item.docId,
+          entry.item.pesan,
+          formatSheetBoolean(true),
+          entry.item.dibuatPada,
+        ];
+        updates.push({
+          range: `Notifications!A${entry.sheetRowNumber}:F${entry.sheetRowNumber}`,
+          values: [updatedRow],
+        });
+      }
+    }
+
+    if (updates.length > 0) {
+      await withExponentialBackoff(
+        () => this.sheetsTransport.batchUpdateRanges(updates),
+        this.backoffOptions,
+      );
+      this.invalidateCache();
+    }
+  }
+
+  async findUserByEmail(email: string): Promise<UserProfile | null> {
+    const snap = await this.loadSnapshot();
+    const normalized = email.trim().toLowerCase();
+    const found = snap.users.find((u) => u.email.toLowerCase() === normalized);
+    return found ? { ...found } : null;
+  }
+
+  async downloadVersionFile(
+    docId: string,
+    versionNumber?: number,
+  ): Promise<{ version: DocVersion; content: Uint8Array } | null> {
+    const detail = await this.getDocument(docId);
+    if (!detail || detail.versions.length === 0) {
+      return null;
+    }
+
+    const targetVersion =
+      versionNumber !== undefined
+        ? detail.versions.find((v) => v.nomorVersi === versionNumber)
+        : detail.versions[detail.versions.length - 1];
+
+    if (!targetVersion) {
+      return null;
+    }
+
+    const downloaded = await this.driveService.downloadFile(targetVersion.driveFileId);
+    return {
+      version: targetVersion,
+      content: downloaded.content,
+    };
+  }
+}

@@ -1,0 +1,311 @@
+"use client";
+
+import { FileText, History, LayoutGrid, NotebookText } from "lucide-react";
+import { type ComponentType, type KeyboardEvent, useState } from "react";
+import { CriteriaGrid } from "@/features/dashboard/components/CriteriaGrid";
+import { DocumentTable } from "@/features/documents/components/DocumentTable";
+import type {
+  AuditLogEntry,
+  CriterionStats,
+  Doc,
+  ProdiDashboardTabKey,
+  Stats,
+  Subkriteria,
+} from "@/lib/domain/types";
+import { formatInteger } from "@/lib/format";
+import { STRINGS_ID } from "@/lib/strings.id";
+
+export interface ProdiDashboardClientProps {
+  prodiNama: string;
+  stats: Stats;
+  criteriaStats: CriterionStats[];
+  subcriteria: Subkriteria[];
+  documents: Doc[];
+  recentActivity: AuditLogEntry[];
+}
+
+const TAB_ITEMS: ReadonlyArray<{
+  key: ProdiDashboardTabKey;
+  label: string;
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+}> = [
+  { key: "kriteria", label: STRINGS_ID.prodiTabs.kriteria, icon: LayoutGrid },
+  { key: "dokumen", label: STRINGS_ID.prodiTabs.dokumen, icon: FileText },
+  { key: "ringkasan", label: STRINGS_ID.prodiTabs.ringkasan, icon: NotebookText },
+  { key: "riwayat", label: STRINGS_ID.prodiTabs.riwayat, icon: History },
+];
+
+export function ProdiDashboardClient({
+  prodiNama,
+  stats,
+  criteriaStats,
+  subcriteria,
+  documents,
+  recentActivity,
+}: ProdiDashboardClientProps) {
+  const [activeTab, setActiveTab] = useState<ProdiDashboardTabKey>("kriteria");
+  const [selectedKriteriaId, setSelectedKriteriaId] = useState<string | null>(null);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % TAB_ITEMS.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + TAB_ITEMS.length) % TAB_ITEMS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = TAB_ITEMS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const nextTab = TAB_ITEMS[nextIndex];
+      if (nextTab) {
+        setActiveTab(nextTab.key);
+        const btn = document.getElementById(`prodi-tab-${nextTab.key}`);
+        btn?.focus();
+      }
+    }
+  };
+
+  return (
+    <div id="kriteria-akreditasi" className="scroll-mt-24 space-y-4">
+      {/* Navigasi tab halaman Program Studi */}
+      <div
+        role="tablist"
+        aria-label={STRINGS_ID.a11y.prodiTabsNav}
+        className="flex flex-wrap items-center gap-1 rounded-t-xl border-b border-[var(--border)] bg-[var(--surface)] px-3 pt-1 shadow-2xs"
+      >
+        {TAB_ITEMS.map((tab, idx) => {
+          const Icon = tab.icon;
+          const isSelected = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              id={`prodi-tab-${tab.key}`}
+              type="button"
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              aria-selected={isSelected}
+              aria-controls={`prodi-tabpanel-${tab.key}`}
+              onClick={() => setActiveTab(tab.key)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              className={`relative inline-flex min-h-11 items-center gap-2 px-3.5 py-2.5 text-sm transition-colors ${
+                isSelected
+                  ? "font-bold text-[var(--brand-700)]"
+                  : "font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              <Icon
+                aria-hidden={true}
+                className={`h-4 w-4 ${
+                  isSelected ? "text-[var(--brand-700)]" : "text-[var(--text-muted)]"
+                }`}
+              />
+              <span>{tab.label}</span>
+              {isSelected ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[var(--brand-700)]"
+                />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Panel 1: Kriteria Akreditasi (Grid 3x3 K1-K9) */}
+      {activeTab === "kriteria" ? (
+        <div id="prodi-tabpanel-kriteria" role="tabpanel" aria-labelledby="prodi-tab-kriteria">
+          <CriteriaGrid
+            criteriaStats={criteriaStats}
+            subcriteria={subcriteria}
+            documents={documents}
+            selectedKriteriaId={selectedKriteriaId}
+            onSelectKriteria={setSelectedKriteriaId}
+          />
+        </div>
+      ) : null}
+
+      {/* Panel 2: Daftar Dokumen (Cari, filter, paginasi 25 baris) */}
+      {activeTab === "dokumen" ? (
+        <div id="prodi-tabpanel-dokumen" role="tabpanel" aria-labelledby="prodi-tab-dokumen">
+          <DocumentTable
+            documents={documents}
+            criteria={criteriaStats.map((item) => item.kriteria)}
+            subcriteria={subcriteria}
+            heading={`${STRINGS_ID.shellPages.dokumenTabTitle} — ${prodiNama}`}
+          />
+        </div>
+      ) : null}
+
+      {/* Panel 3: Ringkasan (Tabel Perbandingan K1-K9) */}
+      {activeTab === "ringkasan" ? (
+        <div
+          id="prodi-tabpanel-ringkasan"
+          role="tabpanel"
+          aria-labelledby="prodi-tab-ringkasan"
+          className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs"
+        >
+          <div className="mb-4">
+            <h2 className="text-base font-bold text-[var(--text)]">
+              {STRINGS_ID.shellPages.summaryTabTitle}
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              {STRINGS_ID.shellPages.summaryTabDescription}
+            </p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <caption className="visually-hidden">
+                {STRINGS_ID.shellPages.summaryTabTitle} — {prodiNama}
+              </caption>
+              <thead>
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]">
+                  <th scope="col" className="px-3 py-2.5 font-bold">
+                    {STRINGS_ID.shellPages.tableColCriterion}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColRequired}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColUploaded}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColApproved}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColPending}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColRevision}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColUnuploaded}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColUploadPct}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                    {STRINGS_ID.shellPages.tableColApprovePct}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)] tabular-nums">
+                {criteriaStats.map((item) => (
+                  <tr key={item.kriteria.kriteriaId} className="hover:bg-[var(--surface-subtle)]">
+                    <th scope="row" className="px-3 py-2.5 font-semibold text-[var(--text)]">
+                      {item.kriteria.kriteriaId} — {item.kriteria.nama}
+                    </th>
+                    <td className="px-3 py-2.5 text-right font-semibold">
+                      {formatInteger(item.stats.kebutuhan)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold">
+                      {formatInteger(item.stats.terunggah)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-[var(--status-approved-fg)]">
+                      {formatInteger(item.stats.disetujui)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-[var(--status-pending-fg)]">
+                      {formatInteger(item.stats.menunggu)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-[var(--status-revision-fg)]">
+                      {formatInteger(item.stats.revisi)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-[var(--status-unuploaded-fg)]">
+                      {formatInteger(item.stats.belum)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-bold text-[var(--brand-700)]">
+                      {item.stats.progresUnggah}%
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-bold text-[var(--accent-600)]">
+                      {item.stats.progresPersetujuan}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-[var(--border)] bg-[var(--surface-subtle)] font-extrabold text-[var(--text)] tabular-nums">
+                  <th scope="row" className="px-3 py-2.5">
+                    Total {prodiNama}
+                  </th>
+                  <td className="px-3 py-2.5 text-right">{formatInteger(stats.kebutuhan)}</td>
+                  <td className="px-3 py-2.5 text-right">{formatInteger(stats.terunggah)}</td>
+                  <td className="px-3 py-2.5 text-right text-[var(--status-approved-fg)]">
+                    {formatInteger(stats.disetujui)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-[var(--status-pending-fg)]">
+                    {formatInteger(stats.menunggu)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-[var(--status-revision-fg)]">
+                    {formatInteger(stats.revisi)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-[var(--status-unuploaded-fg)]">
+                    {formatInteger(stats.belum)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-[var(--brand-700)]">
+                    {stats.progresUnggah}%
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-[var(--accent-600)]">
+                    {stats.progresPersetujuan}%
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Panel 4: Riwayat Perubahan */}
+      {activeTab === "riwayat" ? (
+        <div
+          id="prodi-tabpanel-riwayat"
+          role="tabpanel"
+          aria-labelledby="prodi-tab-riwayat"
+          className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs"
+        >
+          <div className="mb-4">
+            <h2 className="text-base font-bold text-[var(--text)]">
+              {STRINGS_ID.shellPages.historyTabTitle}
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              {STRINGS_ID.shellPages.historyTabDescription}
+            </p>
+          </div>
+
+          {recentActivity.length === 0 ? (
+            <p className="py-4 text-xs text-[var(--text-muted)]">
+              {STRINGS_ID.shellPages.historyTabEmpty}
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)]">
+              {recentActivity.map((item) => (
+                <li
+                  key={item.logId}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[var(--text)]">
+                      <span className="font-extrabold text-[var(--brand-700)]">
+                        {item.entitasId}
+                      </span>{" "}
+                      &bull; {item.aksi}
+                    </p>
+                    <p className="text-[var(--text-muted)]">
+                      {item.userId} &bull; {item.waktu}
+                    </p>
+                  </div>
+                  <span className="rounded-md bg-[var(--surface-subtle)] px-2 py-0.5 font-semibold text-[var(--text)]">
+                    {item.sesudah}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}

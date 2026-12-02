@@ -1,0 +1,251 @@
+doc_id,prodi_id,kriteria_id,subkriteria_id,nama_dokumen,status,versi_terkini
+DOC-TI-001,TI,K6,K6.1,SK Kurikulum Prodi TI 2026,MENUNGGU_VERIFIKASI,v1
+DOC-TI-002,TI,K6,K6.2,Rencana Pembelajaran Semester,DISETUJUI,v1
+DOC-TI-003,TI,K6,K6.3,Laporan Evaluasi Pembelajaran,PERLU_REVISI,v1
+DOC-TI-004,TI,K1,K1.1,"SK Penetapan Visi, Misi, Tujuan, dan Strategi Prodi TI",DISETUJUI,v1
+DOC-TI-005,TI,K1,K1.1,"Dokumen Visi, Misi, Tujuan, dan Strategi (VMTS) Prodi TI",DISETUJUI,v1
+DOC-TI-006,TI,K1,K1.1,Berita Acara Rapat Perumusan VMTS Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-007,TI,K1,K1.1,Dokumen Visi dan Misi Fakultas Dharma Duta dan Brahma Widya,BELUM_DIUNGGAH,
+DOC-TI-008,TI,K1,K1.1,Dokumen Visi dan Misi Institusi,BELUM_DIUNGGAH,
+DOC-TI-009,TI,K1,K1.1,"Matriks Keselarasan VMTS Prodi, Fakultas, dan Institusi",BELUM_DIUNGGAH,
+DOC-TI-010,TI,K1,K1.1,Laporan Evaluasi Capaian VMTS Tahun 2025,DISETUJUI,v1
+DOC-TI-011,TI,K1,K1.1,Daftar Hadir dan Notulen Lokakarya Penyusunan VMTS,MENUNGGU_VERIFIKASI,v1
+DOC-TI-012,TI,K1,K1.1,Dokumen Nilai-Nilai Dasar dan Budaya Akademik Prodi TI,DISETUJUI,v1
+DOC-TI-013,TI,K1,K1.1,Dokumen Rumusan Tujuan dan Sasaran Strategis Prodi TI,DISETUJUI,v1
+DOC-TI-014,TI,K1,K1.2,Laporan Sosialisasi VMTS kepada Dosen dan Tenaga Kependidikan,DISETUJUI,v1
+DOC-TI-015,TI,K1,K1.2,Bukti Publikasi VMTS pada Laman Resmi Prodi TI,DISETUJUI,v1
+DOC-TI-016,TI,K1,K1.2,Materi dan Dokumentasi Sosialisasi VMTS kepada Mahasiswa Baru,DISETUJUI,v1
+DOC-TI-017,TI,K1,K1.2,Hasil Survei Pemahaman VMTS oleh Pemangku Kepentingan,MENUNGGU_VERIFIKASI,v1
+DOC-TI-018,TI,K1,K1.2,Notulen Rapat Tinjauan VMTS Bersama Pemangku Kepentingan,PERLU_REVISI,v1
+DOC-TI-019,TI,K1,K1.2,SK Tim Penyusun VMTS Prodi TI,DISETUJUI,v1
+DOC-TI-020,TI,K1,K1.2,Bukti Pemasangan Media Informasi VMTS di Lingkungan Prodi,DISETUJUI,v1
+DOC-TI-021,TI,K1,K1.3,Rencana Strategis (Renstra) Prodi TI 2026–2030,DISETUJUI,v1
+DOC-TI-022,TI,K1,K1.3,Rencana Operasional Prodi TI Tahun Akademik 2026/2027,DISETUJUI,v1
+DOC-TI-023,TI,K1,K1.3,Matriks Indikator Kinerja Utama (IKU) Prodi TI,BELUM_DIUNGGAH,
+DOC-TI-024,TI,K1,K1.3,Laporan Capaian Renstra Prodi TI Tahun 2025,BELUM_DIUNGGAH,
+DOC-TI-025,TI,K1,K1.3,Dokumen Analisis SWOT Prodi TI,DISETUJUI,v1
+DOC-TI-026,TI,K1,K1.3,Laporan Monitoring dan Evaluasi Rencana Operasional Semester Ganjil,DISETUJUI,v1
+DOC-TI-027,TI,K1,K1.3,Dokumen Program Kerja Tahunan Prodi TI 2026,DISETUJUI,v1
+DOC-TI-028,TI,K1,K1.3,Laporan Realisasi Program Kerja Prodi TI Tahun 2025,DISETUJUI,v1
+DOC-TI-029,TI,K2,K2.1,Dokumen Sistem Tata Pamong Prodi TI,DISETUJUI,v1
+DOC-TI-030,TI,K2,K2.1,Pedoman Tata Kelola Fakultas Dharma Duta dan Brahma Widya,DISETUJUI,v1
+DOC-TI-031,TI,K2,K2.1,Salinan Statuta atau Peraturan Dasar Institusi,DISETUJUI,v1
+DOC-TI-032,TI,K2,K2.1,SK Pembagian Tugas dan Wewenang Pimpinan Prodi TI,DISETUJUI,v1
+DOC-TI-033,TI,K2,K2.1,Pedoman Kode Etik Dosen dan Tenaga Kependidikan,BELUM_DIUNGGAH,
+DOC-TI-034,TI,K2,K2.1,Pedoman Pencegahan dan Penanganan Kekerasan di Lingkungan Kampus,DISETUJUI,v1
+DOC-TI-035,TI,K2,K2.1,Dokumen Mekanisme Pengambilan Keputusan Prodi,DISETUJUI,v1
+DOC-TI-036,TI,K2,K2.1,Laporan Evaluasi Efektivitas Tata Pamong Tahun 2025,DISETUJUI,v1
+DOC-TI-037,TI,K2,K2.2,Bagan Struktur Organisasi dan Tata Kerja Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-038,TI,K2,K2.2,SK Pengangkatan Ketua Program Studi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-039,TI,K2,K2.2,SK Pengangkatan Sekretaris Prodi dan Koordinator Laboratorium,DISETUJUI,v1
+DOC-TI-040,TI,K2,K2.2,Dokumen Uraian Tugas dan Fungsi Jabatan Prodi TI,DISETUJUI,v1
+DOC-TI-041,TI,K2,K2.2,Laporan Hasil Penilaian Kinerja Pimpinan Prodi TI,BELUM_DIUNGGAH,
+DOC-TI-042,TI,K2,K2.2,Hasil Survei Kepuasan terhadap Kepemimpinan Prodi,DISETUJUI,v1
+DOC-TI-043,TI,K2,K2.3,Kebijakan Mutu Prodi TI,DISETUJUI,v1
+DOC-TI-044,TI,K2,K2.3,Manual Mutu dan Standar Mutu Prodi TI,DISETUJUI,v1
+DOC-TI-045,TI,K2,K2.3,SK Pembentukan Gugus Penjaminan Mutu Prodi,DISETUJUI,v1
+DOC-TI-046,TI,K2,K2.3,Laporan Audit Mutu Internal (AMI) Prodi TI Tahun 2025,BELUM_DIUNGGAH,
+DOC-TI-047,TI,K2,K2.3,Laporan Rapat Tinjauan Manajemen Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-048,TI,K2,K2.3,Laporan Tindak Lanjut Temuan Audit Mutu Internal,BELUM_DIUNGGAH,
+DOC-TI-049,TI,K2,K2.4,Daftar Mitra Kerja Sama Prodi TI Tahun 2026,DISETUJUI,v1
+DOC-TI-050,TI,K2,K2.4,Naskah Perjanjian Kerja Sama dengan Mitra Industri,MENUNGGU_VERIFIKASI,v1
+DOC-TI-051,TI,K2,K2.4,Naskah Perjanjian Kerja Sama dengan Perguruan Tinggi Mitra,DISETUJUI,v1
+DOC-TI-052,TI,K2,K2.4,Laporan Pelaksanaan Kerja Sama Bidang Pendidikan,DISETUJUI,v1
+DOC-TI-053,TI,K2,K2.4,Laporan Evaluasi Kepuasan Mitra Kerja Sama,BELUM_DIUNGGAH,
+DOC-TI-054,TI,K3,K3.1,Kebijakan dan Pedoman Penerimaan Mahasiswa Baru,DISETUJUI,v1
+DOC-TI-055,TI,K3,K3.1,Pengumuman dan Brosur Penerimaan Mahasiswa Baru 2026/2027,BELUM_DIUNGGAH,
+DOC-TI-056,TI,K3,K3.1,"Rekapitulasi Pendaftar, Lulus Seleksi, dan Registrasi 5 Tahun Terakhir",DISETUJUI,v1
+DOC-TI-057,TI,K3,K3.1,SK Panitia Penerimaan Mahasiswa Baru Prodi TI,PERLU_REVISI,v1
+DOC-TI-058,TI,K3,K3.1,Laporan Evaluasi Proses Seleksi Mahasiswa Baru,DISETUJUI,v1
+DOC-TI-059,TI,K3,K3.1,Data Mahasiswa Aktif Prodi TI per Semester,BELUM_DIUNGGAH,
+DOC-TI-060,TI,K3,K3.1,Pedoman Rekognisi Pembelajaran Lampau dan Mahasiswa Pindahan,BELUM_DIUNGGAH,
+DOC-TI-061,TI,K3,K3.1,Rekapitulasi Rasio Pendaftar terhadap Daya Tampung Prodi TI,DISETUJUI,v1
+DOC-TI-062,TI,K3,K3.2,Pedoman Layanan Bimbingan dan Konseling Mahasiswa,BELUM_DIUNGGAH,
+DOC-TI-063,TI,K3,K3.2,Pedoman Pembimbingan Akademik,BELUM_DIUNGGAH,
+DOC-TI-064,TI,K3,K3.2,Laporan Pelaksanaan Pembimbingan Akademik Semester Ganjil 2025/2026,DISETUJUI,v1
+DOC-TI-065,TI,K3,K3.2,Pedoman Pemberian Beasiswa Mahasiswa,DISETUJUI,v1
+DOC-TI-066,TI,K3,K3.2,Daftar Penerima Beasiswa Prodi TI Tahun 2025,BELUM_DIUNGGAH,
+DOC-TI-067,TI,K3,K3.2,Hasil Survei Kepuasan Mahasiswa terhadap Layanan Kemahasiswaan,DISETUJUI,v1
+DOC-TI-068,TI,K3,K3.2,Dokumen Layanan Kesehatan dan Kesejahteraan Mahasiswa,MENUNGGU_VERIFIKASI,v1
+DOC-TI-069,TI,K3,K3.3,Daftar Prestasi Akademik dan Non-Akademik Mahasiswa TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-070,TI,K3,K3.3,Laporan Kegiatan Himpunan Mahasiswa Prodi TI,BELUM_DIUNGGAH,
+DOC-TI-071,TI,K3,K3.3,Sertifikat dan Bukti Juara Lomba Bidang Teknologi Informasi,DISETUJUI,v1
+DOC-TI-072,TI,K3,K3.3,Laporan Pembinaan Minat dan Bakat Mahasiswa,DISETUJUI,v1
+DOC-TI-073,TI,K3,K3.3,Laporan Kegiatan Pelatihan Soft Skill Mahasiswa,DISETUJUI,v1
+DOC-TI-074,TI,K3,K3.3,Laporan Kegiatan Seminar dan Workshop Mahasiswa,DISETUJUI,v1
+DOC-TI-075,TI,K3,K3.3,Daftar Kegiatan Organisasi Kemahasiswaan Tahun 2025,DISETUJUI,v1
+DOC-TI-076,TI,K3,K3.4,Data Alumni Prodi TI,DISETUJUI,v1
+DOC-TI-077,TI,K3,K3.4,Laporan Hasil Penelusuran Lulusan (Tracer Study) 2025,DISETUJUI,v1
+DOC-TI-078,TI,K3,K3.4,Rekapitulasi Masa Tunggu Lulusan Memperoleh Pekerjaan Pertama,DISETUJUI,v1
+DOC-TI-079,TI,K3,K3.4,Hasil Survei Kepuasan Pengguna Lulusan,DISETUJUI,v1
+DOC-TI-080,TI,K3,K3.4,Dokumen Pembentukan dan Program Kerja Ikatan Alumni Prodi TI,DISETUJUI,v1
+DOC-TI-081,TI,K3,K3.4,Laporan Kegiatan Temu Alumni dan Kuliah Tamu Alumni,DISETUJUI,v1
+DOC-TI-082,TI,K3,K3.4,Daftar Pengguna Lulusan dan Mitra Penyerap Lulusan,MENUNGGU_VERIFIKASI,v1
+DOC-TI-083,TI,K3,K3.4,Rekapitulasi Respon Alumni terhadap Survei Relevansi Kurikulum,PERLU_REVISI,v1
+DOC-TI-084,TI,K4,K4.1,Daftar Dosen Tetap Prodi TI Beserta Kualifikasi,BELUM_DIUNGGAH,
+DOC-TI-085,TI,K4,K4.1,SK Penugasan Dosen Tetap Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-086,TI,K4,K4.1,Rekapitulasi Rasio Dosen terhadap Mahasiswa,BELUM_DIUNGGAH,
+DOC-TI-087,TI,K4,K4.1,Rekapitulasi Dosen Tetap Berdasarkan Jabatan Fungsional,DISETUJUI,v1
+DOC-TI-088,TI,K4,K4.1,Salinan Ijazah Pendidikan Terakhir Dosen Tetap,BELUM_DIUNGGAH,
+DOC-TI-089,TI,K4,K4.1,Daftar Dosen Tidak Tetap dan Dosen Praktisi,DISETUJUI,v1
+DOC-TI-090,TI,K4,K4.1,Laporan Evaluasi Kecukupan Dosen Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-091,TI,K4,K4.2,Rekapitulasi Dosen Bersertifikat Pendidik,BELUM_DIUNGGAH,
+DOC-TI-092,TI,K4,K4.2,Salinan Sertifikat Pendidik Dosen Tetap,DISETUJUI,v1
+DOC-TI-093,TI,K4,K4.2,Rekapitulasi Dosen Bersertifikat Kompetensi Bidang TI,DISETUJUI,v1
+DOC-TI-094,TI,K4,K4.2,Daftar Dosen dengan NIDN dan NIDK,BELUM_DIUNGGAH,
+DOC-TI-095,TI,K4,K4.2,Rekapitulasi Jabatan Fungsional Lektor dan Lektor Kepala,DISETUJUI,v1
+DOC-TI-096,TI,K4,K4.2,Laporan Evaluasi Kualifikasi Dosen terhadap Kebutuhan Kurikulum,DISETUJUI,v1
+DOC-TI-097,TI,K4,K4.3,Pedoman Beban Kerja Dosen (BKD),DISETUJUI,v1
+DOC-TI-098,TI,K4,K4.3,Rekapitulasi Laporan BKD Semester Ganjil 2025/2026,DISETUJUI,v1
+DOC-TI-099,TI,K4,K4.3,Daftar Dosen Pembimbing Tugas Akhir dan Jumlah Bimbingan,BELUM_DIUNGGAH,
+DOC-TI-100,TI,K4,K4.3,Jadwal Mengajar dan Rekapitulasi Beban SKS Dosen,DISETUJUI,v1
+DOC-TI-101,TI,K4,K4.3,Laporan Evaluasi Kinerja Dosen oleh Mahasiswa (EDOM),DISETUJUI,v1
+DOC-TI-102,TI,K4,K4.4,Rencana Pengembangan Dosen Prodi TI,DISETUJUI,v1
+DOC-TI-103,TI,K4,K4.4,SK Tugas Belajar Dosen (Bukti Studi Lanjut),MENUNGGU_VERIFIKASI,v1
+DOC-TI-104,TI,K4,K4.4,Laporan Pelatihan dan Peningkatan Kompetensi Dosen,DISETUJUI,v1
+DOC-TI-105,TI,K4,K4.4,Laporan Evaluasi Program Pengembangan Dosen,PERLU_REVISI,v1
+DOC-TI-106,TI,K4,K4.5,Daftar Tenaga Kependidikan Prodi TI,DISETUJUI,v1
+DOC-TI-107,TI,K4,K4.5,Rekapitulasi Kualifikasi Pranata Laboratorium dan Teknisi,DISETUJUI,v1
+DOC-TI-108,TI,K4,K4.5,Hasil Survei Kepuasan terhadap Layanan Tenaga Kependidikan,BELUM_DIUNGGAH,
+DOC-TI-109,TI,K5,K5.1,Rencana Kerja dan Anggaran Prodi TI Tahun 2026,DISETUJUI,v1
+DOC-TI-110,TI,K5,K5.1,Laporan Realisasi Anggaran Prodi TI Tahun 2025,MENUNGGU_VERIFIKASI,v1
+DOC-TI-111,TI,K5,K5.1,Rekapitulasi Sumber Dana Operasional Pendidikan,MENUNGGU_VERIFIKASI,v1
+DOC-TI-112,TI,K5,K5.1,Rekapitulasi Dana Penelitian dan Pengabdian kepada Masyarakat,DISETUJUI,v1
+DOC-TI-113,TI,K5,K5.1,Laporan Keuangan Fakultas yang Telah Diaudit,DISETUJUI,v1
+DOC-TI-114,TI,K5,K5.1,Pedoman Pengelolaan Keuangan Fakultas,DISETUJUI,v1
+DOC-TI-115,TI,K5,K5.1,Rekapitulasi Biaya Operasional Pendidikan per Mahasiswa,DISETUJUI,v1
+DOC-TI-116,TI,K5,K5.1,Laporan Evaluasi Kecukupan Dana Operasional Prodi,DISETUJUI,v1
+DOC-TI-117,TI,K5,K5.1,"Dokumen Kebijakan Alokasi Dana Pendidikan, Penelitian, dan Pengabdian",DISETUJUI,v1
+DOC-TI-118,TI,K5,K5.1,Rekapitulasi Dana Pengembangan Sarana dan Prasarana,DISETUJUI,v1
+DOC-TI-119,TI,K5,K5.1,Laporan Pertanggungjawaban Dana Kegiatan Kemahasiswaan,BELUM_DIUNGGAH,
+DOC-TI-120,TI,K5,K5.2,Daftar Aset Ruang Kuliah dan Ruang Dosen,DISETUJUI,v1
+DOC-TI-121,TI,K5,K5.2,Denah Gedung dan Ruang Fakultas,DISETUJUI,v1
+DOC-TI-122,TI,K5,K5.2,Daftar Inventaris Sarana Pembelajaran Prodi TI,DISETUJUI,v1
+DOC-TI-123,TI,K5,K5.2,Rekapitulasi Fasilitas Perpustakaan dan Koleksi Bidang TI,BELUM_DIUNGGAH,
+DOC-TI-124,TI,K5,K5.2,Pedoman Pemeliharaan Sarana dan Prasarana,PERLU_REVISI,v1
+DOC-TI-125,TI,K5,K5.2,Laporan Pemeliharaan Sarana dan Prasarana Tahun 2025,DISETUJUI,v1
+DOC-TI-126,TI,K5,K5.2,Dokumen Fasilitas Penunjang Kehidupan Kampus,DISETUJUI,v1
+DOC-TI-127,TI,K5,K5.2,Dokumen Aksesibilitas bagi Mahasiswa Berkebutuhan Khusus,DISETUJUI,v1
+DOC-TI-128,TI,K5,K5.2,Hasil Survei Kepuasan Mahasiswa terhadap Sarana dan Prasarana,BELUM_DIUNGGAH,
+DOC-TI-129,TI,K5,K5.2,Daftar Ruang Seminar dan Ruang Rapat Fakultas,DISETUJUI,v1
+DOC-TI-130,TI,K5,K5.2,Dokumen Fasilitas Keselamatan dan Kesehatan Kerja Kampus,BELUM_DIUNGGAH,
+DOC-TI-131,TI,K5,K5.2,Rekapitulasi Ketersediaan Ruang Belajar Mandiri dan Area Diskusi,DISETUJUI,v1
+DOC-TI-132,TI,K5,K5.3,Daftar Peralatan Laboratorium Komputer,DISETUJUI,v1
+DOC-TI-133,TI,K5,K5.3,Daftar Perangkat Lunak Berlisensi dan Perangkat Lunak Sumber Terbuka,DISETUJUI,v1
+DOC-TI-134,TI,K5,K5.3,Spesifikasi Laboratorium Jaringan Komputer,BELUM_DIUNGGAH,
+DOC-TI-135,TI,K5,K5.3,Jadwal Penggunaan Laboratorium Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-136,TI,K5,K5.3,Pedoman Keselamatan dan Tata Tertib Laboratorium,PERLU_REVISI,v1
+DOC-TI-137,TI,K5,K5.3,Dokumen Sistem Informasi Akademik dan Prosedur Pencadangan Data,DISETUJUI,v1
+DOC-TI-138,TI,K5,K5.3,Spesifikasi Bandwidth dan Jaringan Internet Kampus,DISETUJUI,v1
+DOC-TI-139,TI,K5,K5.3,Laporan Evaluasi Layanan Sistem Informasi,DISETUJUI,v1
+DOC-TI-140,TI,K5,K5.3,Daftar Perangkat Komputer Mahasiswa dan Rasio terhadap Jumlah Mahasiswa,BELUM_DIUNGGAH,
+DOC-TI-141,TI,K5,K5.3,Spesifikasi Laboratorium Basis Data dan Rekayasa Perangkat Lunak,BELUM_DIUNGGAH,
+DOC-TI-142,TI,K5,K5.3,Dokumen Kebijakan Keamanan Informasi dan Akses Data,MENUNGGU_VERIFIKASI,v1
+DOC-TI-143,TI,K5,K5.3,Laporan Pemeliharaan Perangkat Laboratorium Tahun 2025,DISETUJUI,v1
+DOC-TI-144,TI,K6,K6.1,Dokumen Kurikulum Prodi TI 2026 (Struktur dan Daftar Mata Kuliah),DISETUJUI,v1
+DOC-TI-145,TI,K6,K6.1,Matriks Capaian Pembelajaran Lulusan (CPL) dan Mata Kuliah,DISETUJUI,v1
+DOC-TI-146,TI,K6,K6.1,Berita Acara Rapat Peninjauan Kurikulum,BELUM_DIUNGGAH,
+DOC-TI-147,TI,K6,K6.1,Laporan Evaluasi dan Tinjauan Kurikulum Tahun 2025,MENUNGGU_VERIFIKASI,v1
+DOC-TI-148,TI,K6,K6.1,Dokumen Profil Lulusan dan Rumusan CPL Prodi TI,DISETUJUI,v1
+DOC-TI-149,TI,K6,K6.1,Pedoman Implementasi Merdeka Belajar Kampus Merdeka (MBKM) Prodi TI,MENUNGGU_VERIFIKASI,v1
+DOC-TI-150,TI,K6,K6.1,Dokumen Kesesuaian Kurikulum dengan Kerangka Kualifikasi Nasional Indonesia (KKNI),DISETUJUI,v1
+DOC-TI-151,TI,K6,K6.2,Kumpulan RPS Mata Kuliah Semester Ganjil 2026/2027,BELUM_DIUNGGAH,
+DOC-TI-152,TI,K6,K6.2,Kontrak Perkuliahan dan Silabus Mata Kuliah Inti,DISETUJUI,v1
+DOC-TI-153,TI,K6,K6.2,Jadwal Perkuliahan Semester Ganjil 2026/2027,DISETUJUI,v1
+DOC-TI-154,TI,K6,K6.2,Rekapitulasi Kehadiran Dosen dan Mahasiswa dalam Perkuliahan,DISETUJUI,v1
+DOC-TI-155,TI,K6,K6.2,Pedoman Penyelenggaraan Pembelajaran Daring dan Luring,DISETUJUI,v1
+DOC-TI-156,TI,K6,K6.2,Bahan Ajar dan Modul Praktikum Mata Kuliah Pemrograman,DISETUJUI,v1
+DOC-TI-157,TI,K6,K6.2,Laporan Pelaksanaan Pembelajaran Berbasis Proyek,DISETUJUI,v1
+DOC-TI-158,TI,K6,K6.2,Laporan Monitoring Pelaksanaan Pembelajaran oleh Gugus Mutu,DISETUJUI,v1
+DOC-TI-159,TI,K6,K6.3,Pedoman Penilaian Hasil Belajar Mahasiswa,DISETUJUI,v1
+DOC-TI-160,TI,K6,K6.3,Contoh Soal dan Rubrik Penilaian UTS dan UAS,DISETUJUI,v1
+DOC-TI-161,TI,K6,K6.3,Rekapitulasi Nilai dan Distribusi Kelulusan Mata Kuliah,BELUM_DIUNGGAH,
+DOC-TI-162,TI,K6,K6.3,Laporan Pengukuran Ketercapaian CPL,DISETUJUI,v1
+DOC-TI-163,TI,K6,K6.3,Laporan Rapat Evaluasi Hasil Belajar dan Perbaikan Pembelajaran,DISETUJUI,v1
+DOC-TI-164,TI,K6,K6.3,Laporan Tindak Lanjut Evaluasi Pembelajaran,DISETUJUI,v1
+DOC-TI-165,TI,K6,K6.4,Pedoman Kebebasan Akademik dan Mimbar Akademik,DISETUJUI,v1
+DOC-TI-166,TI,K6,K6.4,Jadwal dan Laporan Kuliah Umum serta Kuliah Tamu,DISETUJUI,v1
+DOC-TI-167,TI,K6,K6.4,Laporan Kegiatan Seminar Ilmiah Prodi TI,DISETUJUI,v1
+DOC-TI-168,TI,K6,K6.4,Laporan Interaksi Dosen dan Mahasiswa dalam Kegiatan Akademik,MENUNGGU_VERIFIKASI,v1
+DOC-TI-169,TI,K6,K6.4,Laporan Kegiatan Kompetisi Pemrograman Mahasiswa,BELUM_DIUNGGAH,
+DOC-TI-170,TI,K6,K6.5,Pedoman Penulisan Tugas Akhir Prodi TI,DISETUJUI,v1
+DOC-TI-171,TI,K6,K6.5,Rekapitulasi Lama Studi dan Kelulusan Tepat Waktu,DISETUJUI,v1
+DOC-TI-172,TI,K6,K6.5,Daftar Tugas Akhir Mahasiswa yang Telah Lulus,BELUM_DIUNGGAH,
+DOC-TI-173,TI,K6,K6.5,Pedoman Pelaksanaan Magang dan Praktik Kerja Lapangan,BELUM_DIUNGGAH,
+DOC-TI-174,TI,K6,K6.5,Laporan Pelaksanaan Magang Mahasiswa Tahun 2025,DISETUJUI,v1
+DOC-TI-175,TI,K6,K6.5,Rekapitulasi Mahasiswa Peserta Program MBKM,DISETUJUI,v1
+DOC-TI-176,TI,K7,K7.1,Peta Jalan (Roadmap) Penelitian Prodi TI 2026–2030,DISETUJUI,v1
+DOC-TI-177,TI,K7,K7.1,Kebijakan dan Pedoman Penelitian Fakultas,PERLU_REVISI,v1
+DOC-TI-178,TI,K7,K7.1,Renstra Penelitian Fakultas Dharma Duta dan Brahma Widya,BELUM_DIUNGGAH,
+DOC-TI-179,TI,K7,K7.1,Pedoman Etika Penelitian,BELUM_DIUNGGAH,
+DOC-TI-180,TI,K7,K7.1,SK Pembentukan Kelompok Riset Prodi TI,DISETUJUI,v1
+DOC-TI-181,TI,K7,K7.1,Daftar Fokus Penelitian Prodi TI,DISETUJUI,v1
+DOC-TI-182,TI,K7,K7.1,Laporan Evaluasi Pelaksanaan Roadmap Penelitian,BELUM_DIUNGGAH,
+DOC-TI-183,TI,K7,K7.2,Daftar Penelitian Dosen Tetap 3 Tahun Terakhir,DISETUJUI,v1
+DOC-TI-184,TI,K7,K7.2,Rekapitulasi Judul dan Skema Penelitian Dosen Tahun 2025,DISETUJUI,v1
+DOC-TI-185,TI,K7,K7.2,Laporan Akhir Penelitian Dosen Bidang Rekayasa Perangkat Lunak,MENUNGGU_VERIFIKASI,v1
+DOC-TI-186,TI,K7,K7.2,Laporan Akhir Penelitian Dosen Bidang Jaringan dan Keamanan Informasi,DISETUJUI,v1
+DOC-TI-187,TI,K7,K7.2,Laporan Akhir Penelitian Dosen Bidang Sistem Informasi,BELUM_DIUNGGAH,
+DOC-TI-188,TI,K7,K7.2,Laporan Monitoring dan Evaluasi Penelitian Internal,DISETUJUI,v1
+DOC-TI-189,TI,K7,K7.2,Rekapitulasi Penelitian Dosen Berdasarkan Sumber Pendanaan,DISETUJUI,v1
+DOC-TI-190,TI,K7,K7.2,Laporan Evaluasi Kualitas dan Relevansi Penelitian Dosen,MENUNGGU_VERIFIKASI,v1
+DOC-TI-191,TI,K7,K7.3,Daftar Penelitian Dosen yang Melibatkan Mahasiswa,DISETUJUI,v1
+DOC-TI-192,TI,K7,K7.3,Rekapitulasi Tugas Akhir Mahasiswa yang Terkait Penelitian Dosen,BELUM_DIUNGGAH,
+DOC-TI-193,TI,K7,K7.3,Laporan Penelitian Bersama Dosen dan Mahasiswa Tahun 2025,MENUNGGU_VERIFIKASI,v1
+DOC-TI-194,TI,K7,K7.3,Bukti Publikasi Bersama Dosen dan Mahasiswa,BELUM_DIUNGGAH,
+DOC-TI-195,TI,K7,K7.3,Laporan Evaluasi Keterlibatan Mahasiswa dalam Penelitian,DISETUJUI,v1
+DOC-TI-196,TI,K7,K7.4,Rekapitulasi Dana Penelitian Internal Tahun 2023–2025,DISETUJUI,v1
+DOC-TI-197,TI,K7,K7.4,Rekapitulasi Dana Penelitian Eksternal Tahun 2023–2025,DISETUJUI,v1
+DOC-TI-198,TI,K7,K7.4,Kontrak Penelitian dengan Pemberi Dana Eksternal,DISETUJUI,v1
+DOC-TI-199,TI,K7,K7.4,Laporan Penggunaan Dana Penelitian,DISETUJUI,v1
+DOC-TI-200,TI,K7,K7.4,Laporan Evaluasi Kecukupan Dana Penelitian,DISETUJUI,v1
+DOC-TI-201,TI,K8,K8.1,Peta Jalan Pengabdian kepada Masyarakat Prodi TI,DISETUJUI,v1
+DOC-TI-202,TI,K8,K8.1,Pedoman Pengabdian kepada Masyarakat Fakultas,DISETUJUI,v1
+DOC-TI-203,TI,K8,K8.1,Renstra Pengabdian kepada Masyarakat Fakultas,DISETUJUI,v1
+DOC-TI-204,TI,K8,K8.1,SK Penetapan Kelompok Pengabdian Prodi TI,DISETUJUI,v1
+DOC-TI-205,TI,K8,K8.1,Pedoman Pelaporan dan Evaluasi Pengabdian kepada Masyarakat,MENUNGGU_VERIFIKASI,v1
+DOC-TI-206,TI,K8,K8.1,Laporan Evaluasi Pelaksanaan Roadmap Pengabdian,MENUNGGU_VERIFIKASI,v1
+DOC-TI-207,TI,K8,K8.2,Daftar Kegiatan Pengabdian Dosen 3 Tahun Terakhir,DISETUJUI,v1
+DOC-TI-208,TI,K8,K8.2,Rekapitulasi Judul dan Skema Pengabdian Dosen Tahun 2025,BELUM_DIUNGGAH,
+DOC-TI-209,TI,K8,K8.2,Laporan Pengabdian Pelatihan Literasi Digital untuk Masyarakat,DISETUJUI,v1
+DOC-TI-210,TI,K8,K8.2,Laporan Pengabdian Pendampingan Sistem Informasi Desa,BELUM_DIUNGGAH,
+DOC-TI-211,TI,K8,K8.2,Laporan Pengabdian Pelatihan Pemasaran Digital bagi UMKM,BELUM_DIUNGGAH,
+DOC-TI-212,TI,K8,K8.2,Laporan Pengabdian Pelatihan Keamanan Siber bagi Guru,BELUM_DIUNGGAH,
+DOC-TI-213,TI,K8,K8.2,Surat Tugas Pengabdian Dosen Tahun 2025,DISETUJUI,v1
+DOC-TI-214,TI,K8,K8.2,Dokumentasi Kegiatan Pengabdian kepada Masyarakat,DISETUJUI,v1
+DOC-TI-215,TI,K8,K8.2,Laporan Monitoring dan Evaluasi Pengabdian Internal,DISETUJUI,v1
+DOC-TI-216,TI,K8,K8.2,Laporan Evaluasi Dampak dan Manfaat Pengabdian bagi Masyarakat,DISETUJUI,v1
+DOC-TI-217,TI,K8,K8.3,Daftar Pengabdian yang Melibatkan Mahasiswa,DISETUJUI,v1
+DOC-TI-218,TI,K8,K8.3,Laporan Kuliah Kerja Nyata (KKN) Mahasiswa TI,DISETUJUI,v1
+DOC-TI-219,TI,K8,K8.3,Surat Tugas Mahasiswa dalam Kegiatan Pengabdian,DISETUJUI,v1
+DOC-TI-220,TI,K8,K8.3,Dokumentasi Kegiatan Pengabdian Bersama Mahasiswa,DISETUJUI,v1
+DOC-TI-221,TI,K8,K8.3,Laporan Evaluasi Keterlibatan Mahasiswa dalam Pengabdian,MENUNGGU_VERIFIKASI,v1
+DOC-TI-222,TI,K8,K8.4,Rekapitulasi Dana Pengabdian kepada Masyarakat 2023–2025,DISETUJUI,v1
+DOC-TI-223,TI,K8,K8.4,Naskah Kerja Sama Pengabdian dengan Mitra Masyarakat,BELUM_DIUNGGAH,
+DOC-TI-224,TI,K8,K8.4,Laporan Penggunaan Dana Pengabdian,DISETUJUI,v1
+DOC-TI-225,TI,K8,K8.4,Laporan Evaluasi Keberlanjutan Program Pengabdian,PERLU_REVISI,v1
+DOC-TI-226,TI,K9,K9.1,Rekapitulasi Publikasi Jurnal Nasional Terakreditasi Dosen,DISETUJUI,v1
+DOC-TI-227,TI,K9,K9.1,Rekapitulasi Publikasi Jurnal Internasional Bereputasi Dosen,DISETUJUI,v1
+DOC-TI-228,TI,K9,K9.1,Rekapitulasi Publikasi Prosiding Seminar Dosen,BELUM_DIUNGGAH,
+DOC-TI-229,TI,K9,K9.1,Daftar Sitasi Karya Ilmiah Dosen,MENUNGGU_VERIFIKASI,v1
+DOC-TI-230,TI,K9,K9.1,Bukti Publikasi Mahasiswa pada Jurnal atau Prosiding,BELUM_DIUNGGAH,
+DOC-TI-231,TI,K9,K9.1,Rekapitulasi Publikasi Berdasarkan Tahun dan Jenis Luaran,DISETUJUI,v1
+DOC-TI-232,TI,K9,K9.1,Laporan Evaluasi Capaian Publikasi Ilmiah,PERLU_REVISI,v1
+DOC-TI-233,TI,K9,K9.1,Daftar Buku Ajar dan Buku Referensi Karya Dosen,DISETUJUI,v1
+DOC-TI-234,TI,K9,K9.1,Daftar Artikel Dosen yang Dipresentasikan pada Konferensi Ilmiah,DISETUJUI,v1
+DOC-TI-235,TI,K9,K9.2,Daftar Hak Kekayaan Intelektual (HKI) Dosen dan Mahasiswa,DISETUJUI,v1
+DOC-TI-236,TI,K9,K9.2,Salinan Sertifikat Hak Cipta Perangkat Lunak,BELUM_DIUNGGAH,
+DOC-TI-237,TI,K9,K9.2,Dokumen Produk Teknologi Tepat Guna dan Aplikasi Hasil Karya Dosen,BELUM_DIUNGGAH,
+DOC-TI-238,TI,K9,K9.2,Dokumen Pemanfaatan Produk Inovasi oleh Mitra,MENUNGGU_VERIFIKASI,v1
+DOC-TI-239,TI,K9,K9.2,Laporan Evaluasi Capaian Luaran Inovasi,DISETUJUI,v1
+DOC-TI-240,TI,K9,K9.2,Dokumen Pendaftaran Paten Sederhana Karya Dosen,MENUNGGU_VERIFIKASI,v1
+DOC-TI-241,TI,K9,K9.3,Rekapitulasi Kesesuaian Bidang Kerja Lulusan dengan Bidang Prodi TI,DISETUJUI,v1
+DOC-TI-242,TI,K9,K9.3,Rekapitulasi Tingkat Keterserapan Lulusan di Dunia Kerja,DISETUJUI,v1
+DOC-TI-243,TI,K9,K9.3,"Rekapitulasi Kinerja Lulusan di Tingkat Wilayah, Nasional, dan Internasional",DISETUJUI,v1
+DOC-TI-244,TI,K9,K9.3,Rekapitulasi Rata-Rata Lama Studi Lulusan,BELUM_DIUNGGAH,
+DOC-TI-245,TI,K9,K9.3,Rekapitulasi Persentase Kelulusan Tepat Waktu,DISETUJUI,v1
+DOC-TI-246,TI,K9,K9.3,Hasil Umpan Balik Pengguna Lulusan terhadap Kompetensi Lulusan,DISETUJUI,v1
+DOC-TI-247,TI,K9,K9.3,Daftar Lulusan Wirausaha dan Bekerja di Bidang Teknologi,DISETUJUI,v1
+DOC-TI-248,TI,K9,K9.3,Laporan Evaluasi Capaian Pembelajaran Lulusan (CPL) Prodi TI,DISETUJUI,v1
+DOC-TI-249,TI,K9,K9.3,Rekapitulasi Penghasilan Pertama Lulusan terhadap Upah Minimum Wilayah,BELUM_DIUNGGAH,
+DOC-TI-250,TI,K9,K9.3,Daftar Testimoni Pengguna Lulusan dan Mitra Industri,BELUM_DIUNGGAH,

@@ -1,0 +1,342 @@
+import { google } from "googleapis";
+import { MOCK_KRITERIA_LIST, MOCK_SUBKRITERIA_LIST } from "@/lib/repository/mock/criteria-catalog";
+import type { ParsedSeedStore } from "@/lib/repository/mock/csv-parser";
+import { DEMO_USERS } from "@/lib/domain/demo-users";
+import { DEFAULT_INSTRUMEN, INITIAL_PRODI_LIST } from "@/features/master-data/prodi-catalog";
+import type { UserProfile } from "@/lib/domain/types";
+import { withExponentialBackoff, type BackoffOptions } from "./backoff";
+import { type GoogleIntegrationConfig } from "./config";
+import { createGoogleAuthClient } from "./drive-client";
+import {
+  formatSheetBoolean,
+  SHEET_HEADERS,
+  SHEET_TAB_NAMES,
+  type SheetTabName,
+} from "./sheets-schema";
+
+export interface SheetRangeValues {
+  range: string;
+  values: string[][];
+}
+
+export interface SheetsTransport {
+  listTabNames(): Promise<string[]>;
+  createTabs(tabNames: readonly string[]): Promise<void>;
+  batchGetRanges(ranges: readonly string[]): Promise<Record<string, string[][]>>;
+  batchUpdateRanges(updates: readonly SheetRangeValues[]): Promise<void>;
+  appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void>;
+}
+
+export class GoogleApisSheetsTransport implements SheetsTransport {
+  private readonly config: GoogleIntegrationConfig;
+  private sheetsClient: ReturnType<typeof google.sheets> | null = null;
+
+  constructor(config: GoogleIntegrationConfig) {
+    this.config = config;
+  }
+
+  private getSheetsClient() {
+    if (!this.sheetsClient) {
+      const auth = createGoogleAuthClient(this.config);
+      this.sheetsClient = google.sheets({ version: "v4", auth });
+    }
+    return this.sheetsClient;
+  }
+
+  async listTabNames(): Promise<string[]> {
+    const sheets = this.getSheetsClient();
+    const res = await sheets.spreadsheets.get({
+      spreadsheetId: this.config.spreadsheetId,
+      fields: "sheets.properties.title",
+    });
+
+    return (
+      res.data.sheets?.map((s) => s.properties?.title).filter((t): t is string => Boolean(t)) ?? []
+    );
+  }
+
+  async createTabs(tabNames: readonly string[]): Promise<void> {
+    if (tabNames.length === 0) {
+      return;
+    }
+    const sheets = this.getSheetsClient();
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: this.config.spreadsheetId,
+      requestBody: {
+        requests: tabNames.map((title) => ({
+          addSheet: {
+            properties: { title },
+          },
+        })),
+      },
+    });
+  }
+
+  async batchGetRanges(ranges: readonly string[]): Promise<Record<string, string[][]>> {
+    const sheets = this.getSheetsClient();
+    const res = await sheets.spreadsheets.values.batchGet({
+      spreadsheetId: this.config.spreadsheetId,
+      ranges: [...ranges],
+    });
+
+    const output: Record<string, string[][]> = {};
+    const valueRanges = res.data.valueRanges ?? [];
+
+    ranges.forEach((requestedRange, idx) => {
+      const vr = valueRanges[idx];
+      const rawRows = (vr?.values ?? []) as unknown[][];
+      output[requestedRange] = rawRows.map((row) =>
+        row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))),
+      );
+    });
+
+    return output;
+  }
+
+  async batchUpdateRanges(updates: readonly SheetRangeValues[]): Promise<void> {
+    if (updates.length === 0) {
+      return;
+    }
+    const sheets = this.getSheetsClient();
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: this.config.spreadsheetId,
+      requestBody: {
+        valueInputOption: "RAW",
+        data: updates.map((u) => ({
+          range: u.range,
+          values: u.values,
+        })),
+      },
+    });
+  }
+
+  async appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void> {
+    if (rows.length === 0) {
+      return;
+    }
+    const sheets = this.getSheetsClient();
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: this.config.spreadsheetId,
+      range: `${tabName}!A1`,
+      valueInputOption: "RAW",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: {
+        values: rows.map((r) => [...r]),
+      },
+    });
+  }
+}
+
+/**
+ * Membuat tab Google Sheets yang belum tersedia beserta baris header kolom standarnya.
+ */
+export async function setupSpreadsheetTabsAndHeaders(
+  transport: SheetsTransport,
+  backoffOptions?: BackoffOptions,
+): Promise<{ createdTabs: SheetTabName[]; updatedHeaderTabs: SheetTabName[] }> {
+  const existingTabs = await withExponentialBackoff(() => transport.listTabNames(), backoffOptions);
+  const existingSet = new Set(existingTabs);
+
+  const missingTabs = SHEET_TAB_NAMES.filter((tab) => !existingSet.has(tab));
+  if (missingTabs.length > 0) {
+    await withExponentialBackoff(() => transport.createTabs(missingTabs), backoffOptions);
+  }
+
+  const headerUpdates: SheetRangeValues[] = SHEET_TAB_NAMES.map((tab) => ({
+    range: `${tab}!A1`,
+    values: [[...SHEET_HEADERS[tab]]],
+  }));
+
+  await withExponentialBackoff(() => transport.batchUpdateRanges(headerUpdates), backoffOptions);
+
+  return {
+    createdTabs: [...missingTabs],
+    updatedHeaderTabs: [...SHEET_TAB_NAMES],
+  };
+}
+
+export interface SeedSpreadsheetOptions {
+  extraUsers?: readonly UserProfile[];
+}
+
+/**
+ * Mengisi data awal spreadsheet dari hasil parse `data/documents.seed.csv` atau mode kosong dalam satu batch.
+ */
+export async function seedSpreadsheetFromParsedSeed(
+  transport: SheetsTransport,
+  parsed: ParsedSeedStore,
+  backoffOptions?: BackoffOptions,
+  options?: SeedSpreadsheetOptions,
+): Promise<{
+  documentsCount: number;
+  versionsCount: number;
+  notesCount: number;
+  usersCount: number;
+}> {
+  await setupSpreadsheetTabsAndHeaders(transport, backoffOptions);
+
+  const instrumenRows: string[][] = [
+    [...SHEET_HEADERS.Instrumen],
+    [
+      DEFAULT_INSTRUMEN.instrumenId,
+      DEFAULT_INSTRUMEN.nama,
+      DEFAULT_INSTRUMEN.versi,
+      String(DEFAULT_INSTRUMEN.jumlahKriteria),
+      formatSheetBoolean(DEFAULT_INSTRUMEN.simulasi),
+    ],
+  ];
+
+  const prodiRows: string[][] = [
+    [...SHEET_HEADERS.Prodi],
+    ...INITIAL_PRODI_LIST.map((p) => [
+      p.prodiId,
+      p.kodeProdi,
+      p.nama,
+      formatSheetBoolean(p.aktif),
+      p.instrumenId,
+      p.driveFolderId ?? "",
+    ]),
+  ];
+
+  const kriteriaRows: string[][] = [
+    [...SHEET_HEADERS.Kriteria],
+    ...MOCK_KRITERIA_LIST.map((k) => [
+      k.kriteriaId,
+      k.instrumenId,
+      k.nama,
+      String(k.urutan),
+      k.ikon,
+    ]),
+  ];
+
+  const subkriteriaRows: string[][] = [
+    [...SHEET_HEADERS.Subkriteria],
+    ...MOCK_SUBKRITERIA_LIST.map((s) => [s.subkriteriaId, s.kriteriaId, s.nama, String(s.urutan)]),
+  ];
+
+  const documentRows: string[][] = [
+    [...SHEET_HEADERS.Documents],
+    ...parsed.docs.map((d) => [
+      d.docId,
+      d.prodiId,
+      d.kriteriaId,
+      d.subkriteriaId,
+      d.namaDokumen,
+      d.status,
+      d.versiTerkini,
+      d.currentVersionId,
+      d.deskripsi,
+      d.diperbaruiPada,
+      String(d.rowVersion),
+    ]),
+  ];
+
+  const allVersions = Array.from(parsed.versionsByDocId.values()).flat();
+  const versionRows: string[][] = [
+    [...SHEET_HEADERS.Versions],
+    ...allVersions.map((v) => [
+      v.versionId,
+      v.docId,
+      String(v.nomorVersi),
+      v.driveFileId,
+      v.namaBerkas,
+      v.mimeType,
+      String(v.ukuranByte),
+      v.diunggahOleh,
+      v.diunggahPada,
+      v.deskripsi,
+      v.sha256,
+    ]),
+  ];
+
+  const allNotes = Array.from(parsed.notesByDocId.values()).flat();
+  const noteRows: string[][] = [
+    [...SHEET_HEADERS.Notes],
+    ...allNotes.map((n) => [
+      n.noteId,
+      n.docId,
+      n.versionId,
+      n.penulis,
+      n.peranPenulis,
+      n.jenis,
+      n.isi,
+      n.dibuatPada,
+    ]),
+  ];
+
+  const userMap = new Map<string, UserProfile>();
+  for (const u of Object.values(DEMO_USERS)) {
+    userMap.set(u.email.toLowerCase(), u);
+  }
+  for (const extra of options?.extraUsers ?? []) {
+    userMap.set(extra.email.toLowerCase(), extra);
+  }
+  const usersList = Array.from(userMap.values());
+  const userRows: string[][] = [
+    [...SHEET_HEADERS.Users],
+    ...usersList.map((u) => [
+      u.userId,
+      u.email,
+      u.nama,
+      u.role,
+      u.prodiId ?? "",
+      formatSheetBoolean(u.aktif),
+    ]),
+  ];
+
+  const auditRows: string[][] =
+    parsed.docs.length === 0
+      ? [[...SHEET_HEADERS.AuditLog]]
+      : [
+          [...SHEET_HEADERS.AuditLog],
+          [
+            "LOG-DOC-TI-003-REVISION",
+            "2026-11-03T03:15:00.000Z",
+            DEMO_USERS.DEKAN.userId,
+            "REQUEST_REVISION",
+            "Documents",
+            "DOC-TI-003",
+            "MENUNGGU_VERIFIKASI",
+            "PERLU_REVISI",
+          ],
+        ];
+
+  const notifRows: string[][] =
+    parsed.docs.length === 0
+      ? [[...SHEET_HEADERS.Notifications]]
+      : [
+          [...SHEET_HEADERS.Notifications],
+          [
+            "NOTIF-INIT-001",
+            DEMO_USERS.OPERATOR_PRODI.userId,
+            "DOC-TI-003",
+            "Dokumen DOC-TI-003 (Laporan Evaluasi Pembelajaran) memerlukan revisi.",
+            "FALSE",
+            "2026-11-04T02:30:00.000Z",
+          ],
+        ];
+
+  await withExponentialBackoff(
+    () =>
+      transport.batchUpdateRanges([
+        { range: "Instrumen!A1", values: instrumenRows },
+        { range: "Prodi!A1", values: prodiRows },
+        { range: "Kriteria!A1", values: kriteriaRows },
+        { range: "Subkriteria!A1", values: subkriteriaRows },
+        { range: "Documents!A1", values: documentRows },
+        { range: "Versions!A1", values: versionRows },
+        { range: "Notes!A1", values: noteRows },
+        { range: "Users!A1", values: userRows },
+        { range: "AuditLog!A1", values: auditRows },
+        { range: "Notifications!A1", values: notifRows },
+      ]),
+    backoffOptions,
+  );
+
+  return {
+    documentsCount: parsed.docs.length,
+    versionsCount: allVersions.length,
+    notesCount: allNotes.length,
+    usersCount: usersList.length,
+  };
+}
