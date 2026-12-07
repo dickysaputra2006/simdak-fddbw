@@ -6,6 +6,9 @@ export default defineConfig({
     environment: "node",
     include: ["tests/unit/**/*.test.ts", "src/**/*.test.ts"],
     passWithNoTests: true,
+    env: {
+      MOCK_SEED_MODE: "demo",
+    },
   },
   resolve: {
     alias: {

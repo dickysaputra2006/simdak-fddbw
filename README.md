@@ -57,15 +57,15 @@ cp .env.example .env.local
 Gunakan opsi ini untuk mencoba login kata sandi nyata, CRUD akun/kriteria/bagian, riwayat append-only, dan penyimpanan pengaturan di database.
 
 1. Buka **XAMPP Control Panel** lalu jalankan layanan **MySQL** (port default `3306`).
-2. Pastikan isi `.env.local` memuat baris koneksi lokal berikut (sudah tersedia pada `.env.example`):
+2. Pastikan isi `.env.local` memuat baris koneksi lokal berikut (sudah tersedia pada `.env.example`, dimulai bersih dengan `0` data dokumen):
    ```env
    DATA_SOURCE=mock
    DATABASE_URL=mysql://root@127.0.0.1:3306/simdak_fddbw
-   MOCK_SEED_MODE=demo
+   MOCK_SEED_MODE=empty
    DEMO_MODE=true
    NEXTAUTH_URL=http://localhost:3000
    ```
-   *(Jika ingin mengisi 250 dokumen contoh pada dashboard, ubah `MOCK_SEED_MODE=empty` menjadi `MOCK_SEED_MODE=demo`.)*
+   *(Secara bawaan aplikasi mulai dalam kondisi bersih/0 data agar mudah diuji dari awal. Jika secara khusus ingin memuat 250 dokumen contoh, ubah `MOCK_SEED_MODE=empty` menjadi `MOCK_SEED_MODE=demo`.)*
 3. Jalankan perintah *seeder* database (skrip akan membuat database `simdak_fddbw`, tabel-tabelnya, 5 Program Studi, kriteria, dan 23 akun awal secara otomatis):
    ```bash
    pnpm db:seed
@@ -79,11 +79,11 @@ Gunakan opsi ini untuk mencoba login kata sandi nyata, CRUD akun/kriteria/bagian
 
 Gunakan opsi ini jika hanya ingin meninjau antarmuka secara cepat tanpa menyalakan XAMPP:
 
-1. Di `.env.local`, kosongkan `DATABASE_URL` dan gunakan `MOCK_SEED_MODE=demo`:
+1. Di `.env.local`, kosongkan `DATABASE_URL` dan biarkan `MOCK_SEED_MODE=empty` untuk kondisi bersih (`0` dokumen):
    ```env
    DATA_SOURCE=mock
    DATABASE_URL=
-   MOCK_SEED_MODE=demo
+   MOCK_SEED_MODE=empty
    DEMO_MODE=true
    ```
 2. Langsung jalankan server pengembangan:

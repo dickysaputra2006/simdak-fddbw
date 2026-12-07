@@ -264,4 +264,30 @@ describe("Tahap 5 — Penguatan Keamanan, Cadangan Spreadsheet, dan Kesiapan 5 P
 
     resetMockRepositoryState();
   });
+
+  it("memulai repositori mock dalam kondisi bersih (0 data) ketika MOCK_SEED_MODE tidak disetel", async () => {
+    const prevMode = process.env.MOCK_SEED_MODE;
+    try {
+      delete process.env.MOCK_SEED_MODE;
+      resetMockRepositoryState("env");
+      const repo = new MockDocumentRepository();
+
+      const stats = await repo.stats({ prodiId: "TI" });
+      const docs = await repo.listDocuments({ prodiId: "TI" });
+      const logs = await repo.listAuditLogs(10);
+
+      expect(stats.kebutuhan).toBe(0);
+      expect(stats.terunggah).toBe(0);
+      expect(stats.disetujui).toBe(0);
+      expect(docs.total).toBe(0);
+      expect(logs).toHaveLength(0);
+    } finally {
+      if (prevMode === undefined) {
+        delete process.env.MOCK_SEED_MODE;
+      } else {
+        process.env.MOCK_SEED_MODE = prevMode;
+      }
+      resetMockRepositoryState("env");
+    }
+  });
 });

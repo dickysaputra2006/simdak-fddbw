@@ -76,7 +76,7 @@ function resolveMockSeedMode(): MockSeedMode {
   if (globalForMockState.__simdakMockSeedMode) {
     return globalForMockState.__simdakMockSeedMode;
   }
-  return process.env.MOCK_SEED_MODE === "empty" ? "empty" : "demo";
+  return process.env.MOCK_SEED_MODE?.trim().toLowerCase() === "demo" ? "demo" : "empty";
 }
 
 function createInitialAuditLogs(docs: readonly Doc[]): AuditLogEntry[] {
