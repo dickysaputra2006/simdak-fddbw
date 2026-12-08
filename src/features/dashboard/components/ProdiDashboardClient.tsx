@@ -5,6 +5,9 @@ import { type ComponentType, type KeyboardEvent, useState } from "react";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { CriteriaGrid } from "@/features/dashboard/components/CriteriaGrid";
 import { DocumentTable } from "@/features/documents/components/DocumentTable";
+import { LiveRefreshBadge } from "@/components/ui/LiveRefreshBadge";
+import { isAuthenticatedUser } from "@/lib/authz/authorize";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import type {
   AuditLogEntry,
   CriterionStats,
@@ -49,8 +52,11 @@ export function ProdiDashboardClient({
   recentActivity,
   votesByDocId,
 }: ProdiDashboardClientProps) {
-  const { user } = useRole();
+  const { user, refreshNotifications } = useRole();
   const isSuperAdmin = user.role === "SUPER_ADMIN";
+  const liveRefresh = useLiveRefresh(isAuthenticatedUser(user), () => {
+    void refreshNotifications();
+  });
   const [activeTab, setActiveTab] = useState<ProdiDashboardTabKey>("kriteria");
   const [selectedKriteriaId, setSelectedKriteriaId] = useState<string | null>(null);
 
@@ -79,11 +85,11 @@ export function ProdiDashboardClient({
 
   return (
     <div id="kriteria-akreditasi" className="scroll-mt-24 space-y-4">
-      {/* Navigasi tab halaman Program Studi */}
+      {/* Navigasi tab halaman Program Studi: grid kartu 2x2 di HP, tab horizontal di desktop */}
       <div
         role="tablist"
         aria-label={STRINGS_ID.a11y.prodiTabsNav}
-        className="flex flex-wrap items-center gap-1 rounded-t-xl border-b border-[var(--border)] bg-[var(--surface)] px-3 pt-1 shadow-2xs"
+        className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 shadow-2xs md:flex md:flex-wrap md:items-center md:gap-1 md:rounded-b-none md:border-x-0 md:border-t-0 md:px-3 md:pt-1 md:pb-0"
       >
         {TAB_ITEMS.map((tab, idx) => {
           const Icon = tab.icon;
@@ -99,28 +105,33 @@ export function ProdiDashboardClient({
               aria-controls={`prodi-tabpanel-${tab.key}`}
               onClick={() => setActiveTab(tab.key)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`relative inline-flex min-h-11 items-center gap-2 px-3.5 py-2.5 text-sm transition-colors ${
+              className={`relative flex h-full min-h-[76px] w-full flex-col items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-center text-xs leading-tight transition-colors md:inline-flex md:h-auto md:min-h-11 md:w-auto md:flex-row md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:px-3.5 md:py-2.5 md:text-left md:text-sm md:shadow-none ${
                 isSelected
-                  ? "font-bold text-[var(--brand-700)]"
-                  : "font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+                  ? "border-[var(--brand-700)] bg-[var(--brand-900)] font-bold text-white shadow-xs md:text-[var(--brand-700)]"
+                  : "border-[var(--border)] bg-[var(--surface-subtle)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
               <Icon
                 aria-hidden={true}
-                className={`h-4 w-4 ${
-                  isSelected ? "text-[var(--brand-700)]" : "text-[var(--text-muted)]"
+                className={`h-4 w-4 shrink-0 ${
+                  isSelected
+                    ? "text-white md:text-[var(--brand-700)]"
+                    : "text-[var(--text-muted)]"
                 }`}
               />
               <span>{tab.label}</span>
               {isSelected ? (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[var(--brand-700)]"
+                  className="hidden md:block md:absolute md:inset-x-2 md:bottom-0 md:h-[3px] md:rounded-t-full md:bg-[var(--brand-700)]"
                 />
               ) : null}
             </button>
           );
         })}
+        <div className="ml-auto hidden md:block">
+          <LiveRefreshBadge state={liveRefresh} />
+        </div>
       </div>
 
       {/* Panel 1: Kriteria Akreditasi (Grid 3x3 K1-K9) */}
