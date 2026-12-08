@@ -1,8 +1,8 @@
 "use client";
 
-import { Bell, LogIn, Menu, Search } from "lucide-react";
+import { Bell, ChevronDown, ChevronUp, LogIn, Menu, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useId, useState } from "react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isAuthenticatedUser } from "@/lib/authz/authorize";
@@ -35,8 +35,8 @@ export function Topbar({
   onOpenSearch,
   onOpenRoleSwitcher,
 }: TopbarProps) {
-  const pathname = usePathname();
-  const isRekapPage = pathname === "/rekap" || pathname.startsWith("/rekap/");
+  const [mobileSubheaderOpen, setMobileSubheaderOpen] = useState(true);
+  const mobileSubheaderId = useId();
   const authenticated = isAuthenticatedUser(user);
   const showBellNotification = demoMode || user.role !== "SUPER_ADMIN";
   const initials = getUserInitials(user.nama);
@@ -89,8 +89,7 @@ export function Topbar({
   );
 
   return (
-    <>
-      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)] print:hidden">
+    <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)] print:hidden">
       {/* Baris navigasi seluler (< 768px) tanpa terpotong */}
       <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 md:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -168,20 +167,49 @@ export function Topbar({
               <span>{STRINGS_ID.topbar.loginButtonLabel}</span>
             </Link>
           )}
+
+          <button
+            type="button"
+            onClick={() => setMobileSubheaderOpen((prev) => !prev)}
+            aria-expanded={mobileSubheaderOpen}
+            aria-controls={mobileSubheaderId}
+            aria-label={
+              mobileSubheaderOpen
+                ? STRINGS_ID.a11y.collapseMobileHeader
+                : STRINGS_ID.a11y.expandMobileHeader
+            }
+            title={
+              mobileSubheaderOpen
+                ? STRINGS_ID.a11y.collapseMobileHeader
+                : STRINGS_ID.a11y.expandMobileHeader
+            }
+            data-testid="toggle-mobile-subheader"
+            className={`inline-flex min-h-11 min-w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+              mobileSubheaderOpen
+                ? "border-transparent text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)] hover:border-[var(--brand-700)]"
+            }`}
+          >
+            {mobileSubheaderOpen ? (
+              <ChevronUp aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="h-4 w-4" />
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Di halaman Rekap mobile: hanya kolom pencarian cepat yang ikut menempel di header */}
-      {isRekapPage ? (
-        <div className="border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2 md:hidden">
-          {mobileSearchButton}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2.5 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3 md:hidden">
+      {/* Blok sapaan, prodi/peran, toggle tema, dan pencarian cepat mobile (dapat dibuka-tutup) */}
+      {mobileSubheaderOpen ? (
+        <div
+          id={mobileSubheaderId}
+          data-testid="mobile-subheader-content"
+          className="flex flex-col gap-2.5 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3 md:hidden"
+        >
           {mobileGreetingBlock}
           {mobileSearchButton}
         </div>
-      )}
+      ) : null}
 
       {/* Baris header tablet & desktop (>= 768px) */}
       <div className="hidden items-center justify-between gap-4 px-5 py-3 md:flex lg:px-6">
@@ -279,11 +307,5 @@ export function Topbar({
         </div>
       </div>
     </header>
-      {isRekapPage ? (
-        <div className="border-b border-[var(--border)] bg-[var(--bg)] px-4 py-3 md:hidden print:hidden">
-          {mobileGreetingBlock}
-        </div>
-      ) : null}
-    </>
   );
 }

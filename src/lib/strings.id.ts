@@ -22,6 +22,8 @@ export const STRINGS_ID = {
     toggleSidebarDesktop: "Ciutkan atau bentangkan bilah sisi",
     openMobileMenu: "Buka menu navigasi",
     closeMobileMenu: "Tutup menu navigasi",
+    collapseMobileHeader: "Sembunyikan sapaan dan pencarian",
+    expandMobileHeader: "Tampilkan sapaan dan pencarian",
     mobileDrawerTitle: "Navigasi Sistem Dokumen Akreditasi",
     openSearchPalette: "Buka pencarian cepat dokumen dan kriteria",
     closeDialog: "Tutup jendela dialog",
