@@ -11,7 +11,9 @@ import { authorize } from "@/lib/authz/authorize";
 import { getServerCurrentUser } from "@/features/auth/session";
 import { listVotesForDocuments, maskVotesForViewer } from "@/features/governance/store";
 import { getDocumentRepository } from "@/lib/repository";
+import { getSystemHealth, type SystemHealthSnapshot } from "@/features/settings/system-health";
 import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
+import { calculateStats } from "@/lib/stats";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +49,7 @@ export default async function HomePage() {
     );
     const prodiNameMap = new Map(activeProdis.map((item) => [item.prodiId, item.nama]));
     const allDocs = docPages.flatMap((page) => page.items);
+    const facultyStats = calculateStats(allDocs);
 
     const pendingDocs = allDocs.filter((doc) => doc.status === "MENUNGGU_VERIFIKASI");
     const approvedDocs = allDocs
@@ -54,6 +57,15 @@ export default async function HomePage() {
       .sort((a, b) => b.diperbaruiPada.localeCompare(a.diperbaruiPada))
       .slice(0, 6);
     const selectedDocs = [...pendingDocs, ...approvedDocs].slice(0, 24);
+
+    let systemHealth: SystemHealthSnapshot | null = null;
+    if (user.role === "SUPER_ADMIN") {
+      try {
+        systemHealth = await getSystemHealth(false);
+      } catch {
+        systemHealth = null;
+      }
+    }
 
     const maskedVotes = maskVotesForViewer(
       await listVotesForDocuments(
@@ -73,8 +85,10 @@ export default async function HomePage() {
         <Breadcrumb items={[]} />
         <FacultyHomeView
           userRole={user.role}
+          facultyStats={facultyStats}
           prodiCards={prodiCards}
           verificationItems={verificationItems}
+          systemHealth={systemHealth}
         />
       </div>
     );
