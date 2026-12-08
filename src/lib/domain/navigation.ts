@@ -1,4 +1,5 @@
-import type { SidebarMenuKey, UserProfile } from "@/lib/domain/types";
+import type { Role, SidebarMenuKey, UserProfile } from "@/lib/domain/types";
+import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface NavItem<K extends string> {
   key: K;
@@ -49,6 +50,18 @@ export function getSidebarMenuItems(
   }
 
   return items;
+}
+
+/**
+ * Mengembalikan label menu sesuai peran pengguna ("Dokumen Saya" untuk Dosen Prodi, "Daftar Dokumen" untuk peran lainnya).
+ */
+export function getSidebarMenuLabel(key: SidebarMenuKey, role: Role): string {
+  if (key === "dokumenSaya") {
+    return role === "OPERATOR_PRODI"
+      ? STRINGS_ID.sidebarMenu.dokumenSaya
+      : STRINGS_ID.prodiTabs.dokumen;
+  }
+  return STRINGS_ID.sidebarMenu[key];
 }
 
 export function isRouteActive(pathname: string, itemHref: string): boolean {

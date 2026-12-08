@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UNAUTHENTICATED_USER } from "@/features/auth/session";
 import { DEMO_USERS } from "@/lib/domain/demo-users";
-import { getSidebarMenuItems, isRouteActive } from "@/lib/domain/navigation";
+import { getSidebarMenuItems, getSidebarMenuLabel, isRouteActive } from "@/lib/domain/navigation";
 
 describe("Aturan menu navigasi per peran & mode publik (LAPORAN_PERUBAHAN.MD §4–5)", () => {
   it("hanya menampilkan Beranda & Program Studi untuk pengunjung publik tanpa login", () => {
@@ -49,5 +49,13 @@ describe("Aturan menu navigasi per peran & mode publik (LAPORAN_PERUBAHAN.MD §4
     expect(isRouteActive("/program-studi/TI", "/")).toBe(false);
     expect(isRouteActive("/program-studi/TI", "/program-studi/TI")).toBe(true);
     expect(isRouteActive("/dokumen/DOC-TI-003", "/dokumen")).toBe(true);
+  });
+
+  it('menampilkan label "Dokumen Saya" untuk Dosen Prodi dan "Daftar Dokumen" untuk peran lainnya', () => {
+    expect(getSidebarMenuLabel("dokumenSaya", "OPERATOR_PRODI")).toBe("Dokumen Saya");
+    expect(getSidebarMenuLabel("dokumenSaya", "SUPER_ADMIN")).toBe("Daftar Dokumen");
+    expect(getSidebarMenuLabel("dokumenSaya", "DEKAN")).toBe("Daftar Dokumen");
+    expect(getSidebarMenuLabel("dokumenSaya", "WADEK")).toBe("Daftar Dokumen");
+    expect(getSidebarMenuLabel("dokumenSaya", "LPM")).toBe("Daftar Dokumen");
   });
 });

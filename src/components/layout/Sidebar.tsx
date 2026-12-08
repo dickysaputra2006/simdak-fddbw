@@ -17,7 +17,7 @@ import { SidebarOrnament } from "@/components/layout/SidebarOrnament";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isAuthenticatedUser } from "@/lib/authz/authorize";
 import { getUserInitials } from "@/lib/domain/demo-users";
-import { getSidebarMenuItems, isRouteActive } from "@/lib/domain/navigation";
+import { getSidebarMenuItems, getSidebarMenuLabel, isRouteActive } from "@/lib/domain/navigation";
 import type { SidebarMenuKey, UserProfile } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -41,7 +41,6 @@ export interface SidebarPanelProps {
 
 export function SidebarPanel({
   user,
-  activeProdiId,
   collapsed = false,
   navLabel = STRINGS_ID.a11y.primaryNav,
   onNavigate,
@@ -83,7 +82,7 @@ export function SidebarPanel({
           <ul className="flex flex-col gap-1">
             {menuItems.map((item) => {
               const Icon = SIDEBAR_ICON_MAP[item.key];
-              const label = STRINGS_ID.sidebarMenu[item.key];
+              const label = getSidebarMenuLabel(item.key, user.role);
               const active = isRouteActive(pathname, item.href);
 
               return (

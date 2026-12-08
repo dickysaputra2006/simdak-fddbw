@@ -36,6 +36,7 @@ import { VerifyDialog } from "@/features/verification/components/VerifyDialog";
 
 export interface DocumentTableProps {
   prodiId?: string;
+  initialProdiId?: string;
   documents: readonly Doc[];
   criteria: readonly Kriteria[];
   subcriteria?: readonly Subkriteria[];
@@ -79,6 +80,7 @@ const DEFAULT_PAGE_SIZE = 25;
 
 export function DocumentTable({
   prodiId = "TI",
+  initialProdiId = "ALL",
   documents: initialDocuments,
   criteria,
   subcriteria = [],
@@ -98,6 +100,7 @@ export function DocumentTable({
   const router = useRouter();
   const captionId = useId();
   const searchInputId = useId();
+  const prodiSelectId = useId();
   const criterionSelectId = useId();
   const statusSelectId = useId();
   const { user } = useRole();
@@ -108,7 +111,7 @@ export function DocumentTable({
     Record<string, readonly VerificationVote[]>
   >({});
   const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [selectedProdiId, setSelectedProdiId] = useState<string>("ALL");
+  const [selectedProdiId, setSelectedProdiId] = useState<string>(initialProdiId);
   const [selectedCriterion, setSelectedCriterion] = useState<string>(initialCriterion);
   const [selectedStatus, setSelectedStatus] = useState<DocStatus | "ALL">(initialStatus);
   const [currentPage, setCurrentPage] = useState(1);
@@ -120,9 +123,14 @@ export function DocumentTable({
   const [verifyTargetDoc, setVerifyTargetDoc] = useState<Doc | null>(null);
   const { message: successBanner, showStatus: showSuccessBanner } = useTransientStatus();
 
+  const targetCreateProdiId = selectedProdiId !== "ALL" ? selectedProdiId : prodiId;
+  const hasProdiFilter = Boolean(prodiList && prodiList.length > 0);
+
   const canCreateDoc =
-    canPerform(user, "UPLOAD_INITIAL_DOCUMENT", { prodiId, docStatus: "BELUM_DIUNGGAH" }) ||
-    canPerform(user, "MANAGE_USERS_AND_PRODI");
+    canPerform(user, "UPLOAD_INITIAL_DOCUMENT", {
+      prodiId: targetCreateProdiId,
+      docStatus: "BELUM_DIUNGGAH",
+    }) || canPerform(user, "MANAGE_USERS_AND_PRODI");
 
   const documents = useMemo(() => {
     const mergedMap = new Map<string, Doc>();
@@ -284,7 +292,7 @@ export function DocumentTable({
         <search aria-label={STRINGS_ID.documentTable.searchLabel}>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             {/* Search Input */}
-            <div className="md:col-span-5">
+            <div className={hasProdiFilter ? "md:col-span-4" : "md:col-span-5"}>
               <label htmlFor={searchInputId} className="visually-hidden">
                 {STRINGS_ID.documentTable.searchLabel}
               </label>
@@ -311,8 +319,34 @@ export function DocumentTable({
               </div>
             </div>
 
+            {/* Prodi Select (lintas prodi) */}
+            {hasProdiFilter ? (
+              <div className="md:col-span-3">
+                <label htmlFor={prodiSelectId} className="visually-hidden">
+                  {STRINGS_ID.rekapPage.prodiSelectLabel}
+                </label>
+                <select
+                  id={prodiSelectId}
+                  value={selectedProdiId}
+                  onChange={(e) => {
+                    setSelectedProdiId(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  data-testid="document-filter-prodi"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--text)]"
+                >
+                  <option value="ALL">Semua Program Studi</option>
+                  {prodiList?.map((p) => (
+                    <option key={p.prodiId} value={p.prodiId}>
+                      {p.nama}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
             {/* Criterion Select */}
-            <div className="md:col-span-3">
+            <div className={hasProdiFilter ? "md:col-span-2" : "md:col-span-3"}>
               <label htmlFor={criterionSelectId} className="visually-hidden">
                 {STRINGS_ID.documentTable.filterCriterionLabel}
               </label>
@@ -336,7 +370,7 @@ export function DocumentTable({
             </div>
 
             {/* Status Select */}
-            <div className="md:col-span-3">
+            <div className={hasProdiFilter ? "md:col-span-2" : "md:col-span-3"}>
               <label htmlFor={statusSelectId} className="visually-hidden">
                 {STRINGS_ID.documentTable.filterStatusLabel}
               </label>
@@ -377,52 +411,6 @@ export function DocumentTable({
             </div>
           </div>
         </search>
-
-        {prodiList && prodiList.length > 0 ? (
-          <div
-            data-testid="prodi-filter-bar"
-            className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/70 pt-3"
-          >
-            <button
-              type="button"
-              aria-pressed={selectedProdiId === "ALL"}
-              onClick={() => {
-                setSelectedProdiId("ALL");
-                setCurrentPage(1);
-              }}
-              data-testid="prodi-filter-ALL"
-              className={`inline-flex min-h-9 items-center rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
-                selectedProdiId === "ALL"
-                  ? "border-[var(--brand-900)] bg-[var(--brand-900)] text-white"
-                  : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              Semua
-            </button>
-            {prodiList.map((prodi) => {
-              const isSelected = selectedProdiId === prodi.prodiId;
-              return (
-                <button
-                  key={prodi.prodiId}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setSelectedProdiId(prodi.prodiId);
-                    setCurrentPage(1);
-                  }}
-                  data-testid={`prodi-filter-${prodi.prodiId}`}
-                  className={`inline-flex min-h-9 items-center rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
-                    isSelected
-                      ? "border-[var(--brand-900)] bg-[var(--brand-900)] text-white"
-                      : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:border-[var(--brand-700)] hover:text-[var(--text)]"
-                  }`}
-                >
-                  {prodi.nama}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
       </div>
 
       {/* Table or Empty State */}
@@ -724,7 +712,7 @@ export function DocumentTable({
         <CreateDocumentDialog
           open={createOpen}
           onOpenChange={setCreateOpen}
-          prodiId={prodiId}
+          prodiId={targetCreateProdiId}
           criteria={criteria}
           subcriteria={subcriteria}
           initialCriterionId={selectedCriterion}

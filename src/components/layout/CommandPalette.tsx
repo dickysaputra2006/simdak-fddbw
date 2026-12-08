@@ -15,7 +15,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, FileText, FolderKanban, Search, X } from "lucide-react";
 import { SIDEBAR_ICON_MAP } from "@/components/layout/Sidebar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { getSidebarMenuItems } from "@/lib/domain/navigation";
+import { getSidebarMenuItems, getSidebarMenuLabel } from "@/lib/domain/navigation";
 import type { DocStatus, UserProfile } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -205,7 +205,7 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
   const normalizedQuery = query.trim().toLowerCase();
   const trimmedQuery = query.trim();
   const filteredItems = allItems.filter((item) =>
-    STRINGS_ID.sidebarMenu[item.key].toLowerCase().includes(normalizedQuery),
+    getSidebarMenuLabel(item.key, user.role).toLowerCase().includes(normalizedQuery),
   );
   const activeSearch =
     trimmedQuery.length >= 2 && searchResult?.query === trimmedQuery ? searchResult : null;
@@ -420,7 +420,7 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
                 <ul role="list" className="flex flex-col gap-1">
                   {filteredItems.map((item, idx) => {
                     const Icon = SIDEBAR_ICON_MAP[item.key];
-                    const label = STRINGS_ID.sidebarMenu[item.key];
+                    const label = getSidebarMenuLabel(item.key, user.role);
                     const globalIdx = docHits.length + criteriaHits.length + idx;
                     const isSelected = boundedActiveIndex === globalIdx;
                     return (
