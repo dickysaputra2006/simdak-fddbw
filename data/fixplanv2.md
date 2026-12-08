@@ -23,48 +23,42 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
 
 ### Tahap 1 — Ringan (Perbaikan Cepat, Keamanan Dasar, & Pembersihan)
 
-- [ ] **1. Perketat kunci enkripsi pengaturan, Host Header OAuth, cookie demo di callback Google, & CSRF logout** *(Menunggu konfirmasi dampak data terenkripsi & env wajib)*
+- [x] **1. Perketat kunci enkripsi pengaturan, Host Header OAuth, cookie demo di callback Google, & CSRF logout** *(Selesai pada Tugas 2 — commit `56825ae`)*
   - **Prioritas:** Tinggi | **Estimasi:** Ringan
   - **Berkas:**
-    - `src/lib/security/crypto.ts:10-16`
-    - `src/features/auth/session.ts:120-142`
-    - `src/app/api/auth/callback/google/route.ts:50-58`
-    - `src/app/api/auth/signout/route.ts:4-20`
-  - **Masalah:**
-    1. `getRawEncryptionSecret()` masih memakai fallback hardcoded `"simdak-dev-settings-key-change-me"` di `NODE_ENV=production` dan tidak memeriksa `NEXTAUTH_SECRET`.
-    2. `resolvePublicBaseUrl()` mempercayai header `x-forwarded-host`/`host` mentah jika `NEXTAUTH_URL` kosong (risiko *Host Header Injection* pada tautan callback OAuth).
-    3. Callback OAuth Google tidak menghapus cookie `simdak_demo_role`.
-    4. `POST /api/auth/signout` belum memanggil `enforceFetchMetadataIsolation(request)`.
-  - **Langkah perbaikan:**
-    - Wajibkan `SETTINGS_ENCRYPTION_KEY` (atau `NEXTAUTH_SECRET` ≥ 16 karakter) saat `NODE_ENV === "production"`, lempar error jika kosong (samakan pola dengan `session.ts:51-53`).
-    - Wajibkan `NEXTAUTH_URL` saat `NODE_ENV === "production"` pada `resolvePublicBaseUrl()`.
-    - Hapus `DEMO_ROLE_COOKIE_NAME` pada respons sukses di `callback/google/route.ts`.
-    - Tambahkan `enforceFetchMetadataIsolation(request)` di `signout/route.ts`.
+    - `src/lib/security/crypto.ts`
+    - `src/features/auth/session.ts`
+    - `src/app/api/auth/callback/google/route.ts`
+    - `src/app/api/auth/signout/route.ts`
+    - `tests/unit/security-and-backup.test.ts`
+  - **Perbaikan yang diterapkan:**
+    - `getRawEncryptionSecret()` menjaga urutan `SETTINGS_ENCRYPTION_KEY || SESSION_SECRET` agar data lama tetap terbaca, dan melempar error di runtime produksi (`NODE_ENV=production`) jika keduanya kosong.
+    - `resolvePublicBaseUrl()` mewajibkan `NEXTAUTH_URL` di produksi agar tidak rentan Host Header Injection.
+    - Callback OAuth Google menghapus `DEMO_ROLE_COOKIE_NAME`, dan `POST /api/auth/signout` dilindungi `enforceFetchMetadataIsolation(request)`.
 
-- [x] **2. Saring menu navigasi bawah mobile (`BottomNav`) berdasarkan peran pengguna** *(Selesai pada Batch 1 — commit `b850580`)*
+- [x] **2. ~~Saring menu navigasi bawah mobile (`BottomNav`)~~ → Diganti penghapusan menu navigasi bawah di HP (Tugas 3)** *(Selesai — commit `5591a27`)*
   - **Prioritas:** Tinggi | **Estimasi:** Ringan
   - **Berkas:**
-    - `src/lib/domain/types.ts`
-    - `src/lib/strings.id.ts`
-    - `src/lib/domain/navigation.ts`
-    - `src/components/layout/BottomNav.tsx`
-    - `tests/unit/navigation.test.ts`
-  - **Keputusan final:**
-    - Dosen Prodi (`OPERATOR_PRODI`): Beranda, Dokumen, Rekap.
-    - Dekan / Wadek / LPM: Beranda, Prodi (`/program-studi`), Verifikasi, Rekap.
-    - Super Admin: Beranda, Dokumen, Verifikasi, Rekap (menu Pengaturan tetap tersedia di Sidebar/Drawer).
-    - Pengunjung Publik: Beranda, Dokumen, Masuk (tidak dipaksa login).
+    - Dihapus: `src/components/layout/BottomNav.tsx`
+    - Diperbarui: `src/components/layout/AppShell.tsx`, `src/lib/domain/navigation.ts`, `src/lib/domain/types.ts`, `src/lib/strings.id.ts`, `tests/unit/navigation.test.ts`, `tests/e2e/smoke.spec.ts`
+  - **Keputusan final:** Menu navigasi bawah HP dihapus di seluruh halaman (termasuk ruang kosong `pb-24` menjadi `pb-6` dan kode/tes terkait). Seluruh menu mobile kini terpusat di menu hamburger (`MobileDrawer`) sesuai peran tanpa rute yang berujung "akses ditolak".
 
-- [x] **Item Baru (Batch 1) — Timeout Google API & penanganan token kedaluwarsa (`invalid_grant`) tanpa bocorkan rahasia** *(Selesai pada Batch 1 — commit `907fde9`)*
-  - **Prioritas:** Tinggi | **Estimasi:** Ringan
+- [x] **Item Baru (Batch 1 + Tugas 1) — Timeout Google API, transfer file Drive, retry aman operasi tulis, & penanganan token kedaluwarsa (`invalid_grant`)** *(Selesai — commit `907fde9` & `805aef4`)*
+  - **Prioritas:** Tinggi | **Estimasi:** Ringan–Sedang
   - **Berkas:**
-    - `src/lib/google/backoff.ts`
-    - `src/lib/google/connection-test.ts`
-    - `src/lib/strings.id.ts`
-    - `src/app/(app)/error.tsx`
-    - `tests/unit/google-integration.test.ts`
-  - **Akar masalah dari log server:** `GoogleApisSheetsTransport.batchGetRanges` melempar `invalid_grant` (*Token has been expired or revoked.*), permintaan Google tidak memakai batas timeout (`totalTimeout` tak terbatas pada gaxios), error mentah mencetak `refresh_token`/`client_id` ke log, dan `error.tsx` tidak mengenali `invalid_grant`.
-  - **Perbaikan yang diterapkan:** Tambah `withTimeout()` (default 12 detik pada `withExponentialBackoff` dan 10 detik pada `testGoogleConnection`), tangani `GoogleAuthTokenError` dan `GoogleTimeoutError` tanpa retry berulang dan tanpa `cause` mentah berisi token, serta tampilkan pesan error yang jelas beserta tombol **"Coba lagi"** di `error.tsx`.
+    - `src/lib/google/backoff.ts`, `src/lib/google/drive-client.ts`, `src/lib/google/connection-test.ts`, `src/lib/repository/google-repository.ts`, `src/features/settings/backup.ts`, `src/lib/strings.id.ts`, `src/app/(app)/error.tsx`, `tests/unit/google-integration.test.ts`
+  - **Perbaikan yang diterapkan:**
+    - `withTimeout()` 12 detik untuk operasi baca, 30 detik (`GOOGLE_WRITE_TIMEOUT_MS`) untuk operasi tulis Sheets/inisiasi Drive, dan 60 detik (`GOOGLE_FILE_TRANSFER_TIMEOUT_MS`) untuk upload/download berkas Drive.
+    - Operasi tulis non-idempoten (`appendRows`, `createFolder`, `initiateResumableUpload`) memakai `idempotent: false` agar tidak diulang saat error jaringan/timeout dan tidak membuat baris/file ganda.
+    - Menangani `invalid_grant` (`GoogleAuthTokenError`) dan `GoogleTimeoutError` dengan pesan jelas tanpa membocorkan token/rahasia beserta tombol **"Coba lagi"**.
+
+- [x] **Tugas 4 (Lanjutan) — Halaman Rekap/Export versi HP** *(Selesai — commit `e5e361f`)*
+  - **Berkas:** `src/components/layout/Topbar.tsx`, `src/features/reporting/components/RekapClient.tsx`
+  - **Perbaikan yang diterapkan:** Khusus `/rekap` mobile, baris hamburger + logo dan kolom pencarian cepat menempel rapi (`sticky top-0`) tanpa menimpa isi, sapaan ikut ter-scroll, halaman terkunci dari scroll samping (`overflow-x-hidden`), dan tabel *Ringkasan Capaian per Kriteria* bergeser di dalam kartunya sendiri (`overflow-x-auto`). Header halaman lain dan hasil cetak PDF (`RekapPrintSheet`) tidak diubah.
+
+- [x] **Tugas 5 (Lanjutan) — Dashboard Prodi versi HP (tab grid 2×2)** *(Selesai — commit `0f8bb8a`)*
+  - **Berkas:** `src/features/dashboard/components/ProdiDashboardClient.tsx`
+  - **Perbaikan yang diterapkan:** Tab *Kriteria Akreditasi*, *Daftar Dokumen*, *Ringkasan*, dan *Riwayat Perubahan* di HP menjadi grid kartu 2×2 sama ukuran dengan ikon & teks di tengah serta kontras aktif yang jelas pada mode terang dan gelap, tanpa mengubah tampilan desktop.
 
 - [ ] **3. Hapus dependensi tidak terpakai `@react-three/drei` & bersihkan kode mati / file orphan**
   - **Prioritas:** Rendah | **Estimasi:** Ringan
@@ -240,30 +234,14 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
   - **Masalah:** Boilerplate `showModal()`/`close()`/`returnValue` dan fallback `closedBy` diduplikasi 16 kali di 12 file (~350 baris) tanpa `max-h` + `overflow-y-auto`, dan tombol di mobile (`ThemeToggle`, tombol aksi tabel, tombol tutup `X`) berukuran 24–36px (<44px).
   - **Langkah perbaikan:** Ekstrak 1 komponen `NativeDialog` dengan `my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto` serta fallback klik-luar yang seragam; perbesar target sentuh di mobile menjadi `min-h-11 min-w-11 sm:min-h-9 sm:min-w-9` (tombol aksi tabel `min-h-10 sm:min-h-8`).
 
-- [ ] **15. Sinkronisasi `google-repository.ts` & `mock-repository.ts` (serialisasi Sheets & logika query bersama)**
-  - **Prioritas:** Sedang | **Estimasi:** Sedang
-  - **Berkas:**
-    - `src/lib/repository/google-repository.ts:501-537, 655-1208, 1342-1349`
-    - `src/lib/repository/mock/mock-repository.ts:276-324, 871-884`
-  - **Masalah:** Pemetaan 11-kolom `Doc -> string[]` ditulis ulang 5 kali di `google-repository.ts`, sementara `listDocuments` dan `listRecentDocuments` antara repo Google dan Mock sudah mulai berbeda urutan (*drift* antara mode dev dan produksi).
-  - **Langkah perbaikan:** Tambahkan helper `serializeDocToSheetRow(doc)` di `google-repository.ts` dan ekstrak fungsi murni `filterAndPaginateDocuments()` + `selectRecentDocuments()` di modul bersama `src/lib/repository/query-helpers.ts`.
+- [ ] **15. [Tidak dikerjakan] Sinkronisasi `google-repository.ts` & `mock-repository.ts` (serialisasi Sheets & logika query bersama)**
+  - **Status:** Tidak dikerjakan sesuai arahan pengguna (kode tidak diubah).
 
-- [ ] **16. Hapus library berlebih `motion` & `recharts` menggunakan fitur native CSS/SVG yang sudah ada**
-  - **Prioritas:** Sedang | **Estimasi:** Sedang–Berat
-  - **Berkas:**
-    - `package.json:32, 37`
-    - `src/features/dashboard/components/SummaryStrip.tsx:14, 43, 91, 151-155` & `CriteriaCard.tsx:17, 57`
-    - `src/features/reporting/components/DonutChart.tsx:4, 75-127` & `RekapPrintSheet.tsx:17-44`
-  - **Masalah:** `motion` (~45 KB gz) hanya dipakai untuk 1 transisi fade-in 6px dan `useReducedMotion`; `recharts` hanya dipakai untuk 1 donut statis 160×160 px padahal `RekapPrintSheet.tsx` sudah memiliki generator busur SVG `buildPrintDonutArcs` yang identik. *(Catatan: pertahankan `three`/`@react-three/fiber` apabila 3D prosedural pada `HeroProdi` masih diinginkan sesuai `DESIGN_SYSTEM.md` bagian 7, atau diskusikan terpisah bila ingin diganti `PavilionSvgFallback` + CSS.)*
-  - **Langkah perbaikan:** Ganti `motion` dengan CSS `@keyframes` + hook `usePrefersReducedMotion` berbasis `matchMedia`; pakai ulang `buildPrintDonutArcs` di `DonutChart.tsx` dengan interaktivitas klik & tooltip ringan, lalu hapus `motion` dan `recharts` dari `package.json`.
+- [ ] **16. [Tidak dikerjakan] Hapus library berlebih `motion` & `recharts` menggunakan fitur native CSS/SVG yang sudah ada**
+  - **Status:** Tidak dikerjakan sesuai arahan pengguna (kode tidak diubah).
 
-- [ ] **17. Putuskan tindak lanjut fitur `mustChangePassword` & evaluasi penggunaan Three.js**
-  - **Prioritas:** Rendah | **Estimasi:** Berat (bila fitur ubah sandi dibangun penuh)
-  - **Berkas:**
-    - `src/features/master-data/user-store.ts:12, 360, 452-455`
-    - `src/features/dashboard/components/three/*` & `src/lib/three-support.ts`
-  - **Masalah:** Kolom/flag `mustChangePassword` disimpan di database untuk seluruh akun baru, tetapi belum ada halaman atau dialog bagi pengguna untuk mengubah kata sandi sendiri.
-  - **Langkah perbaikan:** Tentukan apakah akan dibuat halaman/dialog **Ubah Kata Sandi** (termasuk paksa ubah sandi saat login pertama) atau menghapus flag tersebut jika autentikasi diarahkan sepenuhnya ke Google OAuth.
+- [ ] **17. [Tidak dikerjakan] Putuskan tindak lanjut fitur `mustChangePassword` & evaluasi penggunaan Three.js**
+  - **Status:** Tidak dikerjakan sesuai arahan pengguna (aplikasi bersifat tertutup, tidak memerlukan fitur ubah kata sandi mandiri; kode tidak diubah).
 
 ---
 
