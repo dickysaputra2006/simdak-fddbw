@@ -133,8 +133,9 @@ export const STRINGS_ID = {
     documentsHeading: "Dokumen Cocok",
     criteriaHeading: "Kriteria Akreditasi",
     searchingLabel: "Mencari dokumen...",
+    searchErrorLabel: "Pencarian dokumen gagal dimuat. Periksa sambungan Anda lalu ketik ulang.",
     emptySearch: "Tidak ditemukan menu, kriteria, atau dokumen yang cocok dengan kata kunci Anda.",
-    hintFooter: "Tekan Esc untuk menutup jendela pencarian.",
+    hintFooter: "Gunakan panah ↑ ↓ dan Enter untuk memilih, atau Esc untuk menutup.",
   },
   states: {
     loadingLabel: "Memuat konten...",

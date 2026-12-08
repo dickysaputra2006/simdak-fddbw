@@ -15,9 +15,14 @@ export async function GET(request: Request) {
   const prodiParam = parsedQuery.success ? parsedQuery.data.prodiId : undefined;
 
   const user = await getServerCurrentUser();
-  const prodiId = prodiParam || user.prodiId || "TI";
+  const explicitProdi =
+    prodiParam || (user.role === "OPERATOR_PRODI" ? user.prodiId || "TI" : undefined);
 
-  const decision = authorize(user, "VIEW_DOCUMENTS", { prodiId });
+  const decision = authorize(
+    user,
+    "VIEW_DOCUMENTS",
+    explicitProdi ? { prodiId: explicitProdi } : undefined,
+  );
   if (!decision.allowed) {
     return NextResponse.json(
       { error: decision.reason ?? "Anda tidak memiliki izin mencari dokumen." },
@@ -39,15 +44,46 @@ export async function GET(request: Request) {
   }
 
   const repo = getDocumentRepository();
-  const [docsPage, criteriaList] = await Promise.all([
-    repo.listDocuments({
-      prodiId,
-      search: query,
-      page: 1,
-      pageSize: 10,
-    }),
-    repo.listCriteria(prodiId),
-  ]);
+  let allDocs: Array<{
+    docId: string;
+    namaDokumen: string;
+    kriteriaId: string;
+    subkriteriaId: string;
+    status: string;
+  }> = [];
+  let criteriaList: Array<{ kriteriaId: string; nama: string }> = [];
+
+  if (explicitProdi) {
+    const [docsPage, prodiCriteria] = await Promise.all([
+      repo.listDocuments({
+        prodiId: explicitProdi,
+        search: query,
+        page: 1,
+        pageSize: 10,
+      }),
+      repo.listCriteria(explicitProdi),
+    ]);
+    allDocs = docsPage.items;
+    criteriaList = prodiCriteria;
+  } else {
+    const activeProdis = (await repo.listProdi()).filter((p) => p.aktif);
+    const firstProdiId = activeProdis[0]?.prodiId ?? "TI";
+    const [docPages, sharedCriteria] = await Promise.all([
+      Promise.all(
+        activeProdis.map((prodi) =>
+          repo.listDocuments({
+            prodiId: prodi.prodiId,
+            search: query,
+            page: 1,
+            pageSize: 10,
+          }),
+        ),
+      ),
+      repo.listCriteria(firstProdiId),
+    ]);
+    allDocs = docPages.flatMap((p) => p.items).slice(0, 10);
+    criteriaList = sharedCriteria;
+  }
 
   const lowerQuery = query.toLowerCase();
   const matchingCriteria = criteriaList
@@ -62,7 +98,7 @@ export async function GET(request: Request) {
       nama: k.nama,
     }));
 
-  const documents = docsPage.items.map((doc) => ({
+  const documents = allDocs.map((doc) => ({
     docId: doc.docId,
     namaDokumen: doc.namaDokumen,
     kriteriaId: doc.kriteriaId,

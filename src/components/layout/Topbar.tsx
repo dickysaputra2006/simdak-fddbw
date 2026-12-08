@@ -12,6 +12,7 @@ import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface TopbarProps {
   user: UserProfile;
+  demoMode?: boolean;
   activeProdi?: Prodi;
   unreadNotificationsCount: number;
   onToggleDesktopSidebar: () => void;
@@ -25,6 +26,7 @@ export interface TopbarProps {
  */
 export function Topbar({
   user,
+  demoMode = true,
   activeProdi,
   unreadNotificationsCount,
   onToggleDesktopSidebar,
@@ -33,6 +35,7 @@ export function Topbar({
   onOpenRoleSwitcher,
 }: TopbarProps) {
   const authenticated = isAuthenticatedUser(user);
+  const showBellNotification = demoMode || user.role !== "SUPER_ADMIN";
   const initials = getUserInitials(user.nama);
   const bellAriaLabel =
     unreadNotificationsCount > 0
@@ -40,7 +43,7 @@ export function Topbar({
       : `${STRINGS_ID.a11y.notificationsButton}, ${STRINGS_ID.a11y.noUnreadNotifications}`;
 
   return (
-    <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
+    <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)] print:hidden">
       {/* Baris navigasi seluler (< 768px) tanpa terpotong */}
       <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 md:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -72,24 +75,26 @@ export function Topbar({
         <div className="flex shrink-0 items-center gap-1">
           {authenticated ? (
             <>
-              <button
-                type="button"
-                onClick={onOpenRoleSwitcher}
-                aria-label={bellAriaLabel}
-                data-testid="topbar-notifications-trigger-mobile"
-                className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
-              >
-                <Bell aria-hidden="true" className="h-5 w-5" />
-                {unreadNotificationsCount > 0 ? (
-                  <span
-                    aria-hidden="true"
-                    data-testid="unread-badge-mobile"
-                    className="tabular-nums absolute top-1.5 right-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--status-revision-dot)] px-1 text-xs font-bold leading-4 text-white"
-                  >
-                    {formatInteger(unreadNotificationsCount)}
-                  </span>
-                ) : null}
-              </button>
+              {showBellNotification ? (
+                <button
+                  type="button"
+                  onClick={onOpenRoleSwitcher}
+                  aria-label={bellAriaLabel}
+                  data-testid="topbar-notifications-trigger-mobile"
+                  className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+                >
+                  <Bell aria-hidden="true" className="h-5 w-5" />
+                  {unreadNotificationsCount > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      data-testid="unread-badge-mobile"
+                      className="tabular-nums absolute top-1.5 right-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--status-revision-dot)] px-1 text-xs font-bold leading-4 text-white"
+                    >
+                      {formatInteger(unreadNotificationsCount)}
+                    </span>
+                  ) : null}
+                </button>
+              ) : null}
 
               <button
                 type="button"
@@ -134,14 +139,14 @@ export function Topbar({
                 {STRINGS_ID.topbar.publicGreetingTitle}
               </p>
             )}
-            {authenticated && activeProdi ? (
+            {authenticated && activeProdi && user.role === "OPERATOR_PRODI" ? (
               <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
                 {STRINGS_ID.topbar.mobileProdiPrefix} {activeProdi.nama}
               </p>
             ) : (
               <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
                 {authenticated
-                  ? STRINGS_ID.topbar.welcomeSubtitle
+                  ? `${STRINGS_ID.roles[user.role]} · ${STRINGS_ID.app.facultyName}`
                   : STRINGS_ID.topbar.publicGreetingSubtitle}
               </p>
             )}
@@ -222,24 +227,26 @@ export function Topbar({
           </button>
 
           {authenticated ? (
-            <button
-              type="button"
-              onClick={onOpenRoleSwitcher}
-              aria-label={bellAriaLabel}
-              data-testid="topbar-notifications-trigger-desktop"
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
-            >
-              <Bell aria-hidden="true" className="h-5 w-5" />
-              {unreadNotificationsCount > 0 ? (
-                <span
-                  aria-hidden="true"
-                  data-testid="unread-badge-desktop"
-                  className="tabular-nums absolute top-1 right-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--status-revision-dot)] px-1 text-xs font-bold leading-4 text-white"
-                >
-                  {formatInteger(unreadNotificationsCount)}
-                </span>
-              ) : null}
-            </button>
+            showBellNotification ? (
+              <button
+                type="button"
+                onClick={onOpenRoleSwitcher}
+                aria-label={bellAriaLabel}
+                data-testid="topbar-notifications-trigger-desktop"
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+              >
+                <Bell aria-hidden="true" className="h-5 w-5" />
+                {unreadNotificationsCount > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    data-testid="unread-badge-desktop"
+                    className="tabular-nums absolute top-1 right-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--status-revision-dot)] px-1 text-xs font-bold leading-4 text-white"
+                  >
+                    {formatInteger(unreadNotificationsCount)}
+                  </span>
+                ) : null}
+              </button>
+            ) : null
           ) : (
             <Link
               href="/login"
