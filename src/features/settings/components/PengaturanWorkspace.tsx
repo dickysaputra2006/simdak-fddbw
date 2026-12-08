@@ -117,7 +117,7 @@ export function PengaturanWorkspace({
         role="tablist"
         aria-label={labels.navLabel}
         data-testid="settings-tab-nav"
-        className="sticky top-[132px] z-10 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-2 shadow-xs backdrop-blur-xs md:top-[64px]"
+        className="sticky top-[60px] z-10 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-2 shadow-xs backdrop-blur-xs md:top-[64px]"
       >
         {SETTINGS_TAB_KEYS.map((key, idx) => {
           const Icon = TAB_ICONS[key];
