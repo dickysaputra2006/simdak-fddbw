@@ -5,20 +5,22 @@ import {
   createSignedSessionToken,
   DEMO_ROLE_COOKIE_NAME,
   getSessionCookieName,
+  isDemoModeEnabled,
+  resolvePublicBaseUrl,
   SESSION_MAX_AGE_SECONDS,
   verifyGoogleUserAllowlist,
 } from "@/features/auth/session";
-import { getGoogleIntegrationConfig } from "@/lib/google/config";
+import { getEffectiveGoogleConfigAsync } from "@/features/settings/settings-store";
 import { buildGoogleOAuthUrl } from "@/lib/google/oauth-client";
 import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
 
 export async function GET(request: Request) {
-  const config = getGoogleIntegrationConfig();
-  const baseUrl = process.env.NEXTAUTH_URL ?? new URL(request.url).origin;
+  const config = await getEffectiveGoogleConfigAsync();
+  const baseUrl = resolvePublicBaseUrl(request);
 
   if (!config.oauthClientId || !config.oauthClientSecret) {
-    return NextResponse.redirect(new URL("/login?mode=email", baseUrl), {
+    return NextResponse.redirect(new URL("/login?error=unregistered", baseUrl), {
       headers: {
         "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
       },
@@ -26,7 +28,7 @@ export async function GET(request: Request) {
   }
 
   const state = crypto.randomBytes(16).toString("hex");
-  const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/auth/callback/google`;
+  const redirectUri = `${baseUrl}/api/auth/callback/google`;
   const authUrl = buildGoogleOAuthUrl({
     clientId: config.oauthClientId,
     clientSecret: config.oauthClientSecret,
@@ -55,6 +57,13 @@ export async function POST(request: Request) {
   const fetchMetaErr = enforceFetchMetadataIsolation(request);
   if (fetchMetaErr) {
     return fetchMetaErr;
+  }
+
+  if (!isDemoModeEnabled()) {
+    return NextResponse.json(
+      { error: "Login allowlist tanpa kata sandi hanya tersedia pada mode demo." },
+      { status: 403 },
+    );
   }
 
   const rateErr = enforceRateLimitResponse(request, "auth");

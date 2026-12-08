@@ -5,6 +5,7 @@ import { CriteriaCard } from "@/features/dashboard/components/CriteriaCard";
 import type { CriterionStats, Doc, Subkriteria } from "@/lib/domain/types";
 
 export interface CriteriaGridProps {
+  prodiId?: string;
   criteriaStats: CriterionStats[];
   subcriteria?: Subkriteria[];
   documents?: Doc[];
@@ -14,13 +15,18 @@ export interface CriteriaGridProps {
 
 /**
  * Grid 3x3 (desktop) / 2 kolom (tablet) / 1 kolom (mobile) untuk K1 -> K9.
- * Mengklik kartu kriteria akan langsung menuju /dokumen?kriteria=Kx.
+ * Mengklik kartu kriteria akan langsung menuju /dokumen?prodiId=...&kriteria=Kx.
  */
-export function CriteriaGrid({ criteriaStats, selectedKriteriaId }: CriteriaGridProps) {
+export function CriteriaGrid({ prodiId, criteriaStats, selectedKriteriaId }: CriteriaGridProps) {
   const router = useRouter();
 
   const handleCardSelect = (kriteriaId: string) => {
-    router.push(`/dokumen?kriteria=${encodeURIComponent(kriteriaId)}`);
+    const params = new URLSearchParams();
+    if (prodiId) {
+      params.set("prodiId", prodiId);
+    }
+    params.set("kriteria", kriteriaId);
+    router.push(`/dokumen?${params.toString()}`);
   };
 
   return (

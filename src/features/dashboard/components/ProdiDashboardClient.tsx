@@ -16,6 +16,7 @@ import { formatInteger } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface ProdiDashboardClientProps {
+  prodiId: string;
   prodiNama: string;
   stats: Stats;
   criteriaStats: CriterionStats[];
@@ -36,6 +37,7 @@ const TAB_ITEMS: ReadonlyArray<{
 ];
 
 export function ProdiDashboardClient({
+  prodiId,
   prodiNama,
   stats,
   criteriaStats,
@@ -119,6 +121,7 @@ export function ProdiDashboardClient({
       {activeTab === "kriteria" ? (
         <div id="prodi-tabpanel-kriteria" role="tabpanel" aria-labelledby="prodi-tab-kriteria">
           <CriteriaGrid
+            prodiId={prodiId}
             criteriaStats={criteriaStats}
             subcriteria={subcriteria}
             documents={documents}
@@ -132,6 +135,7 @@ export function ProdiDashboardClient({
       {activeTab === "dokumen" ? (
         <div id="prodi-tabpanel-dokumen" role="tabpanel" aria-labelledby="prodi-tab-dokumen">
           <DocumentTable
+            prodiId={prodiId}
             documents={documents}
             criteria={criteriaStats.map((item) => item.kriteria)}
             subcriteria={subcriteria}

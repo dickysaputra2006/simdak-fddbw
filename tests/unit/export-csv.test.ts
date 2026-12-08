@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import {
   buildAccreditationCsv,
@@ -5,6 +6,11 @@ import {
   CSV_EXPORT_HEADERS,
   escapeCsvCell,
 } from "@/features/reporting/csv-builder";
+import {
+  buildAccreditationExcelBuffer,
+  buildExcelExportFileName,
+  escapeExcelCell,
+} from "@/features/reporting/excel-builder";
 import { formatDateTimeCsvWib } from "@/lib/format";
 
 describe("Fase 5 — Format Tanggal CSV, Escape Excel, & Export CSV Rapi", () => {
@@ -81,5 +87,76 @@ describe("Fase 5 — Format Tanggal CSV, Escape Excel, & Export CSV Rapi", () =>
     const fileName = buildExportFileName("Teknologi Informasi");
     expect(fileName).toBe("Rekapitulasi_Akreditasi_Teknologi_Informasi.csv");
     expect(fileName).not.toContain("FDDBW");
+  });
+
+  it("membangun file Excel (.xlsx) rapi dengan sheet Ringkasan dan sheet terpisah per Program Studi", async () => {
+    expect(escapeExcelCell("=SUM(A1:B2)")).toBe("'=SUM(A1:B2)");
+    expect(buildExcelExportFileName("Teknologi Informasi")).toBe(
+      "Rekapitulasi_Akreditasi_Teknologi_Informasi.xlsx",
+    );
+
+    const bytes = await buildAccreditationExcelBuffer({
+      scopeLabel: "Semua Program Studi",
+      exportedAtWib: "08-12-2026 18:50",
+      prodiGroups: [
+        {
+          prodiNama: "Teknologi Informasi",
+          docs: [
+            {
+              docId: "DOC-TI-001",
+              prodiId: "TI",
+              kriteriaId: "K1",
+              subkriteriaId: "K1.1",
+              namaDokumen: "Dokumen Visi Misi",
+              status: "MENUNGGU_VERIFIKASI",
+              versiTerkini: "v1",
+              currentVersionId: "VER-1",
+              deskripsi: "Deskripsi",
+              diperbaruiPada: "2026-12-08T10:00:00.000Z",
+              rowVersion: 1,
+            },
+          ],
+          rows: [
+            {
+              prodiNama: "Teknologi Informasi",
+              kriteriaUrutan: 1,
+              kriteriaLabel: "K1 — Visi, Misi, Tujuan, Strategi",
+              subkriteriaLabel: "Visi dan Misi",
+              kodeDokumen: "DOC-TI-001",
+              namaDokumen: "Dokumen Visi Misi",
+              diunggahOleh: "Dosen 1 Teknologi Informasi",
+              tanggalUpload: "08-12-2026 17:00",
+              statusLabel: "Menunggu Verifikasi",
+              verifikatorPimpinan: "-",
+              verifikatorLpm: "-",
+              catatan: "=SUM(1,2)",
+            },
+          ],
+        },
+        {
+          prodiNama: "Filsafat",
+          docs: [],
+          rows: [],
+        },
+      ],
+    });
+
+    // Penanda berkas ZIP/XLSX ("PK")
+    expect(bytes[0]).toBe(0x50);
+    expect(bytes[1]).toBe(0x4b);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+
+    expect(wb.worksheets.map((ws) => ws.name)).toEqual([
+      "Ringkasan",
+      "Teknologi Informasi",
+      "Filsafat",
+    ]);
+
+    const tiSheet = wb.getWorksheet("Teknologi Informasi")!;
+    expect(tiSheet.getCell("D5").value).toBe("DOC-TI-001");
+    expect(tiSheet.getCell("H5").value).toBe("Menunggu Verifikasi");
+    expect(tiSheet.getCell("K5").value).toBe("'=SUM(1,2)");
   });
 });

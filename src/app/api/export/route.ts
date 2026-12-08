@@ -5,12 +5,16 @@ import { authorize } from "@/lib/authz/authorize";
 import { getDocumentRepository } from "@/lib/repository";
 import { listMasterCriteria } from "@/features/master-data/master-store";
 import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
-import type { VerificationVote } from "@/lib/domain/types";
+import type { Doc, VerificationVote } from "@/lib/domain/types";
 import {
   buildAccreditationCsv,
   buildExportFileName,
   type CsvExportRow,
 } from "@/features/reporting/csv-builder";
+import {
+  buildAccreditationExcelBuffer,
+  buildExcelExportFileName,
+} from "@/features/reporting/excel-builder";
 import { formatDateTimeCsvWib } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -32,8 +36,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const parsedQuery = exportReportQuerySchema.safeParse({
     prodiId: searchParams.get("prodiId")?.trim() || undefined,
+    format: searchParams.get("format")?.trim().toLowerCase() || undefined,
   });
   const rawProdiParam = parsedQuery.success ? parsedQuery.data.prodiId : undefined;
+  const exportFormat = parsedQuery.success ? parsedQuery.data.format : "xlsx";
   const isExportAll = rawProdiParam?.toUpperCase() === "ALL";
   const targetProdiId = rawProdiParam || user.prodiId || DEFAULT_ACTIVE_PRODI_ID;
 
@@ -67,6 +73,11 @@ export async function GET(request: Request) {
   const subcriteriaMap = new Map(subcriteriaList.map((s) => [s.subkriteriaId.toUpperCase(), s]));
 
   const rows: CsvExportRow[] = [];
+  const prodiGroups: Array<{
+    prodiNama: string;
+    docs: Doc[];
+    rows: CsvExportRow[];
+  }> = [];
 
   for (const prodi of targetProdis) {
     const [prodiSubcriteria, docsPage] = await Promise.all([
@@ -81,6 +92,8 @@ export async function GET(request: Request) {
         doc.status !== "BELUM_DIUNGGAH" ? repo.getDocument(doc.docId) : Promise.resolve(null),
       ),
     );
+
+    const groupRows: CsvExportRow[] = [];
 
     for (let idx = 0; idx < docsPage.items.length; idx += 1) {
       const doc = docsPage.items[idx]!;
@@ -100,7 +113,7 @@ export async function GET(request: Request) {
       const pimpinanVote = detail?.verifications?.find((v) => v.sisi === "PIMPINAN");
       const lpmVote = detail?.verifications?.find((v) => v.sisi === "LPM");
 
-      rows.push({
+      const row: CsvExportRow = {
         prodiNama: prodi.nama,
         kriteriaUrutan: crit?.urutan ?? 999,
         kriteriaLabel: crit ? `${crit.kriteriaId} — ${crit.nama}` : doc.kriteriaId,
@@ -113,20 +126,45 @@ export async function GET(request: Request) {
         verifikatorPimpinan: formatVoteSummary(pimpinanVote),
         verifikatorLpm: formatVoteSummary(lpmVote),
         catatan: latestNote?.isi,
-      });
+      };
+      rows.push(row);
+      groupRows.push(row);
     }
+
+    prodiGroups.push({
+      prodiNama: prodi.nama,
+      docs: docsPage.items,
+      rows: groupRows,
+    });
   }
 
-  const csvBody = buildAccreditationCsv(rows);
   const fileScopeName = isExportAll
     ? "Fakultas Dharma Duta dan Brahma Widya"
     : targetProdis[0]?.nama;
 
-  return new NextResponse(csvBody, {
+  if (exportFormat === "csv") {
+    const csvBody = buildAccreditationCsv(rows);
+    return new NextResponse(csvBody, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${buildExportFileName(fileScopeName)}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const excelBytes = await buildAccreditationExcelBuffer({
+    scopeLabel: fileScopeName || "Fakultas Dharma Duta dan Brahma Widya",
+    exportedAtWib: formatDateTimeCsvWib(new Date().toISOString()),
+    prodiGroups,
+  });
+
+  return new NextResponse(Buffer.from(excelBytes), {
     status: 200,
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${buildExportFileName(fileScopeName)}"`,
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${buildExcelExportFileName(fileScopeName)}"`,
       "Cache-Control": "no-store",
     },
   });

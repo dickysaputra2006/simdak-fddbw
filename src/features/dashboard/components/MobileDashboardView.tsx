@@ -40,11 +40,12 @@ export function MobileDashboardView({
   className = "",
 }: MobileDashboardViewProps) {
   const shortProdiName = prodi.nama.replace(/\s*\([^)]+\)$/, "");
+  const prodiQuery = `prodiId=${encodeURIComponent(prodi.prodiId)}`;
 
   const summaryCards: MobileSummaryCardConfig[] = [
     {
       key: "kebutuhan",
-      href: "/dokumen",
+      href: `/dokumen?${prodiQuery}`,
       label: STRINGS_ID.mobileDashboard.kebutuhanLabel,
       value: stats.kebutuhan,
       percentText: null,
@@ -56,7 +57,7 @@ export function MobileDashboardView({
     },
     {
       key: "disetujui",
-      href: "/dokumen?status=DISETUJUI",
+      href: `/dokumen?${prodiQuery}&status=DISETUJUI`,
       label: STRINGS_ID.mobileDashboard.disetujuiLabel,
       value: stats.disetujui,
       percentText: `(${stats.persenDisetujui}%)`,
@@ -68,7 +69,7 @@ export function MobileDashboardView({
     },
     {
       key: "menunggu",
-      href: "/dokumen?status=MENUNGGU_VERIFIKASI",
+      href: `/dokumen?${prodiQuery}&status=MENUNGGU_VERIFIKASI`,
       label: STRINGS_ID.mobileDashboard.menungguLabel,
       value: stats.menunggu,
       percentText: `(${stats.persenMenunggu}%)`,
@@ -80,7 +81,7 @@ export function MobileDashboardView({
     },
     {
       key: "revisi",
-      href: "/dokumen?status=PERLU_REVISI",
+      href: `/dokumen?${prodiQuery}&status=PERLU_REVISI`,
       label: STRINGS_ID.mobileDashboard.revisiLabel,
       value: stats.revisi,
       percentText: `(${stats.persenRevisi}%)`,
@@ -167,7 +168,7 @@ export function MobileDashboardView({
             {STRINGS_ID.mobileDashboard.recentDocumentsTitle}
           </h3>
           <Link
-            href="/dokumen"
+            href={`/dokumen?${prodiQuery}`}
             className="inline-flex min-h-9 items-center gap-0.5 rounded-md px-2 py-1 text-xs font-bold text-[var(--brand-700)] transition-colors hover:bg-[var(--surface-subtle)]"
           >
             <span>{STRINGS_ID.mobileDashboard.seeAllLink}</span>

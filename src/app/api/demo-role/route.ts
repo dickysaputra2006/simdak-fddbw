@@ -3,6 +3,7 @@ import { demoRoleSwitchSchema } from "@/features/auth/schemas";
 import {
   DEMO_ROLE_COOKIE_NAME,
   getServerCurrentUser,
+  getSessionCookieName,
   isDemoModeEnabled,
   parseRoleOrDefault,
 } from "@/features/auth/session";
@@ -72,6 +73,13 @@ export async function POST(request: Request) {
     notifications,
     unreadCount,
   });
+
+  // Bersihkan cookie sesi login nyata agar penggantian peran di mode demo langsung berlaku tanpa perlu logout manual
+  const sessionCookieName = getSessionCookieName();
+  response.cookies.delete(sessionCookieName);
+  if (sessionCookieName !== "simdak_session") {
+    response.cookies.delete("simdak_session");
+  }
 
   response.cookies.set(DEMO_ROLE_COOKIE_NAME, nextRole, {
     path: "/",

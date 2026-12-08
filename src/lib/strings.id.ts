@@ -54,7 +54,7 @@ export const STRINGS_ID = {
     beranda: "Beranda",
     programStudi: "Program Studi",
     dokumenSaya: "Dokumen Saya",
-    verifikasi: "Verifikasi LPM",
+    verifikasi: "Verifikasi Dokumen",
     rekap: "Export / Rekap",
     pengaturan: "Pengaturan",
   } satisfies Record<SidebarMenuKey, string>,
@@ -73,7 +73,7 @@ export const STRINGS_ID = {
   } satisfies Record<Role, string>,
   status: {
     DISETUJUI: "Disetujui",
-    MENUNGGU_VERIFIKASI: "Menunggu LPM",
+    MENUNGGU_VERIFIKASI: "Menunggu Verifikasi",
     PERLU_REVISI: "Perlu Revisi",
     BELUM_DIUNGGAH: "Belum Diunggah",
   } satisfies Record<DocStatus, string>,
@@ -90,7 +90,7 @@ export const STRINGS_ID = {
     terunggahLine2: "Terunggah",
     disetujuiLine1: "Dokumen",
     disetujuiLine2: "Disetujui",
-    menungguLine1: "Menunggu LPM",
+    menungguLine1: "Menunggu Verifikasi",
     revisiLine1: "Perlu Revisi",
     belumLine1: "Belum Diunggah",
   },
@@ -177,7 +177,7 @@ export const STRINGS_ID = {
     tableColRequired: "Kebutuhan",
     tableColUploaded: "Terunggah",
     tableColApproved: "Disetujui",
-    tableColPending: "Menunggu LPM",
+    tableColPending: "Menunggu Verifikasi",
     tableColRevision: "Perlu Revisi",
     tableColUnuploaded: "Belum Diunggah",
     tableColUploadPct: "Progres Unggah",
@@ -195,7 +195,7 @@ export const STRINGS_ID = {
     detailDokumenTitle: "Rincian Dokumen Akreditasi",
     detailDokumenDescription:
       "Informasi metadata berkas, riwayat versi unggahan, dan utas catatan verifikasi.",
-    verifikasiTitle: "Verifikasi Dokumen LPM",
+    verifikasiTitle: "Verifikasi Dokumen",
     verifikasiDescription:
       "Antrean pemeriksaan dokumen, catatan pra-verifikasi Wakil Dekan, serta keputusan verifikasi Pimpinan dan LPM.",
     rekapTitle: "Rekapitulasi & Ekspor Laporan",
@@ -395,12 +395,12 @@ export const STRINGS_ID = {
       "Pratinjau langsung di browser tersedia untuk berkas PDF. Untuk berkas Word (.docx) atau Excel (.xlsx), silakan gunakan tombol Unduh Berkas di bawah.",
     androidPdfFallbackHint:
       "Jika pratinjau PDF tidak tampil pada perangkat seluler atau aplikasi Android, silakan buka atau unduh berkas asli melalui tombol di bawah.",
-    openExternalButton: "Buka di Tab Baru",
+    openExternalButton: "Buka Dokumen Secara Penuh",
     downloadButton: "Unduh Berkas Asli",
     closeButton: "Tutup Pratinjau",
   },
   verifikasiPage: {
-    heading: "Verifikasi Dokumen LPM",
+    heading: "Verifikasi Dokumen",
     subtitleDekan:
       "Periksa dokumen yang menunggu verifikasi, berikan persetujuan, atau kirim permintaan revisi beserta catatan.",
     subtitleWadek:
@@ -408,7 +408,7 @@ export const STRINGS_ID = {
     subtitleLpm:
       "Periksa dokumen dari sisi Lembaga Penjaminan Mutu (LPM), berikan persetujuan, atau minta revisi.",
     subtitleReadOnly:
-      "Pantau status pemeriksaan dokumen dan catatan verifikasi LPM (mode baca sesuai peran Anda).",
+      "Pantau status pemeriksaan dokumen dan catatan verifikasi (mode baca sesuai peran Anda).",
     queueTabPending: "Menunggu Verifikasi",
     queueTabRevision: "Perlu Revisi",
     queueTabApproved: "Telah Disetujui",

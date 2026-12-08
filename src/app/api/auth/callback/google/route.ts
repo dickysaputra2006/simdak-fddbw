@@ -3,17 +3,18 @@ import { NextResponse } from "next/server";
 import {
   createSignedSessionToken,
   getSessionCookieName,
+  resolvePublicBaseUrl,
   SESSION_MAX_AGE_SECONDS,
   verifyGoogleUserAllowlist,
 } from "@/features/auth/session";
-import { getGoogleIntegrationConfig } from "@/lib/google/config";
+import { getEffectiveGoogleConfigAsync } from "@/features/settings/settings-store";
 import { exchangeGoogleCodeForEmail } from "@/lib/google/oauth-client";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const baseUrl = process.env.NEXTAUTH_URL ?? url.origin;
+  const baseUrl = resolvePublicBaseUrl(request);
 
   const cookieStore = await cookies();
   const expectedState = cookieStore.get("simdak_oauth_state")?.value;
@@ -22,8 +23,8 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/login?error=unregistered", baseUrl));
   }
 
-  const config = getGoogleIntegrationConfig();
-  const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/auth/callback/google`;
+  const config = await getEffectiveGoogleConfigAsync();
+  const redirectUri = `${baseUrl}/api/auth/callback/google`;
 
   try {
     const email = await exchangeGoogleCodeForEmail({
@@ -33,7 +34,10 @@ export async function GET(request: Request) {
       code,
     });
 
-    const verification = await verifyGoogleUserAllowlist(email);
+    const verification = await verifyGoogleUserAllowlist(email, undefined, {
+      ...process.env,
+      ...(config.allowedEmailDomain ? { ALLOWED_EMAIL_DOMAIN: config.allowedEmailDomain } : {}),
+    });
     if (!verification.allowed || !verification.user) {
       const errParam = verification.errorCode === "DOMAIN_NOT_ALLOWED" ? "domain" : "unregistered";
       return NextResponse.redirect(new URL(`/login?error=${errParam}`, baseUrl));

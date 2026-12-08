@@ -114,9 +114,38 @@ export function verifySignedSessionToken(
 }
 
 /**
- * Memeriksa apakah email pengguna Google masuk dalam daftar izin (allowlist) tab `Users`
- * dengan `aktif = TRUE` serta mematuhi pembatasan domain email institusi bila diatur.
- * Role dan `prodiId` selalu dibaca dari tab `Users`, bukan dari token klien.
+ * Menentukan base URL publik aplikasi (penting di balik reverse proxy/VPS seperti https://simdak.my.id)
+ * agar `redirect_uri` OAuth Google selalu cocok dengan domain publik.
+ */
+export function resolvePublicBaseUrl(
+  request: Request,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const configuredUrl = env.NEXTAUTH_URL?.trim().replace(/\/+$/, "");
+  if (configuredUrl) {
+    return configuredUrl;
+  }
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const hostHeader = forwardedHost || request.headers.get("host")?.split(",")[0]?.trim();
+  if (hostHeader) {
+    const rawProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const isLocalHost =
+      hostHeader.startsWith("localhost") ||
+      hostHeader.startsWith("127.0.0.1") ||
+      hostHeader.startsWith("[::1]");
+    const proto = rawProto || (isLocalHost ? "http" : "https");
+    return `${proto}://${hostHeader}`;
+  }
+
+  return new URL(request.url).origin;
+}
+
+/**
+ * Memeriksa apakah email pengguna Google masuk dalam daftar izin (allowlist) akun aktif
+ * pada database MySQL/user-store maupun tab `Users` Google Sheets,
+ * serta mematuhi pembatasan domain email institusi bila diatur.
+ * Role dan `prodiId` selalu dibaca dari server, bukan dari token klien.
  */
 export async function verifyGoogleUserAllowlist(
   email: string,
@@ -138,6 +167,21 @@ export async function verifyGoogleUserAllowlist(
       allowed: false,
       errorCode: "DOMAIN_NOT_ALLOWED",
       message: `Hanya email berdomain @${allowedDomain} yang diizinkan masuk.`,
+    };
+  }
+
+  const dbOrStoreUser = await findUserByEmailOrUsername(normalizedEmail);
+  if (dbOrStoreUser) {
+    if (!dbOrStoreUser.aktif) {
+      return {
+        allowed: false,
+        errorCode: "UNREGISTERED_ACCOUNT",
+        message: "Akun belum terdaftar atau sedang dinonaktifkan.",
+      };
+    }
+    return {
+      allowed: true,
+      user: dbOrStoreUser,
     };
   }
 
@@ -174,10 +218,10 @@ export function assertSafeAuthConfiguration(env: NodeJS.ProcessEnv = process.env
 
 export function isDemoModeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   assertSafeAuthConfiguration(env);
-  if (env.DEMO_MODE === "false" || env.NEXT_PUBLIC_DEMO_MODE === "false") {
+  if (env.NEXT_PUBLIC_DEMO_MODE === "false") {
     return false;
   }
-  return true;
+  return env.DEMO_MODE === "true";
 }
 
 export function parseRoleOrDefault(rawRole?: string | null): Role {

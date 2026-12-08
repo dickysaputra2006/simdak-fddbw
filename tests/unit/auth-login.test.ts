@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  isDemoModeEnabled,
+  resolvePublicBaseUrl,
+  verifyGoogleUserAllowlist,
+} from "@/features/auth/session";
+import {
   authenticateWithPassword,
+  createUserAccount,
   getDefaultHomePathForRole,
   getSafeRedirectTarget,
   listAllUserProfiles,
@@ -95,5 +101,50 @@ describe("Autentikasi kata sandi, resolusi beranda peran, dan keamanan redirect 
     for (const acc of accounts) {
       expect("passwordHash" in acc).toBe(false);
     }
+  });
+
+  it("menonaktifkan DEMO_MODE secara default, mencocokkan Google allowlist ke user-store, dan mendeteksi URL proxy publik", async () => {
+    const testEnv = (overrides: Record<string, string> = {}): NodeJS.ProcessEnv =>
+      ({ NODE_ENV: "test", ...overrides }) as NodeJS.ProcessEnv;
+
+    expect(isDemoModeEnabled(testEnv())).toBe(false);
+    expect(isDemoModeEnabled(testEnv({ DEMO_MODE: "false" }))).toBe(false);
+    expect(isDemoModeEnabled(testEnv({ DEMO_MODE: "true" }))).toBe(true);
+
+    const created = await createUserAccount({
+      username: "dosen.baru.oauth",
+      email: "dosen.oauth@fddbw.ac.id",
+      nama: "Dosen Baru OAuth",
+      password: "PasswordKuat2026!",
+      role: "OPERATOR_PRODI",
+      prodiId: "TI",
+      aktif: true,
+    });
+
+    const allowResult = await verifyGoogleUserAllowlist(
+      "dosen.oauth@fddbw.ac.id",
+      undefined,
+      testEnv(),
+    );
+    expect(allowResult.allowed).toBe(true);
+    expect(allowResult.user?.userId).toBe(created.userId);
+    expect(allowResult.user?.role).toBe("OPERATOR_PRODI");
+
+    const fromNextAuthUrl = resolvePublicBaseUrl(
+      new Request("http://localhost:3000/api/auth/google"),
+      testEnv({ NEXTAUTH_URL: "https://simdak.my.id/" }),
+    );
+    expect(fromNextAuthUrl).toBe("https://simdak.my.id");
+
+    const fromProxyHeaders = resolvePublicBaseUrl(
+      new Request("http://0.0.0.0:3000/api/auth/google", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "simdak.my.id",
+        },
+      }),
+      testEnv(),
+    );
+    expect(fromProxyHeaders).toBe("https://simdak.my.id");
   });
 });

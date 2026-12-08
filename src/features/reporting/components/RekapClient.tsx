@@ -28,7 +28,7 @@ export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: Re
     window.print();
   };
 
-  const exportCsvHref = `/api/export?prodiId=${encodeURIComponent(activeProdi.prodiId)}`;
+  const exportReportHref = `/api/export?prodiId=${encodeURIComponent(activeProdi.prodiId)}&format=xlsx`;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6" data-testid="rekap-view">
@@ -139,10 +139,10 @@ export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: Re
                 </div>
               </div>
 
-              {/* Tombol unduh laporan rekapitulasi CSV */}
+              {/* Tombol unduh laporan rekapitulasi Excel (.xlsx) */}
               <div className="space-y-2 pt-1">
                 <a
-                  href={exportCsvHref}
+                  href={exportReportHref}
                   download
                   data-testid="export-report-btn"
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--brand-800)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-800)] transition-colors hover:bg-[var(--brand-100)] dark:border-[#6ee7b7] dark:text-[#6ee7b7]"

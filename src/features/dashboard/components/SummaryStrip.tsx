@@ -20,6 +20,19 @@ import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface SummaryStripProps {
   stats: Stats;
+  prodiId?: string;
+}
+
+function buildDocumentsHref(prodiId?: string, status?: string): string {
+  const params = new URLSearchParams();
+  if (prodiId) {
+    params.set("prodiId", prodiId);
+  }
+  if (status) {
+    params.set("status", status);
+  }
+  const qs = params.toString();
+  return qs ? `/dokumen?${qs}` : "/dokumen";
 }
 
 interface AnimatedMetricValueProps {
@@ -74,14 +87,14 @@ interface MetricItemConfig {
  * Strip ringkasan statistik akreditasi (6 metrik angka dan 2 bilah progres).
  * Seluruh angka berasal dari hasil perhitungan stats.ts.
  */
-export function SummaryStrip({ stats }: SummaryStripProps) {
+export function SummaryStrip({ stats, prodiId }: SummaryStripProps) {
   const prefersReducedMotion = useReducedMotion();
 
   const metrics: MetricItemConfig[] = [
     {
       key: "kebutuhan",
       value: stats.kebutuhan,
-      href: "/dokumen",
+      href: buildDocumentsHref(prodiId),
       line1: STRINGS_ID.summaryStrip.kebutuhanLine1,
       line2: STRINGS_ID.summaryStrip.kebutuhanLine2,
       icon: Layers,
@@ -90,7 +103,7 @@ export function SummaryStrip({ stats }: SummaryStripProps) {
     {
       key: "terunggah",
       value: stats.terunggah,
-      href: "/dokumen",
+      href: buildDocumentsHref(prodiId),
       line1: STRINGS_ID.summaryStrip.terunggahLine1,
       line2: STRINGS_ID.summaryStrip.terunggahLine2,
       icon: CloudUpload,
@@ -99,7 +112,7 @@ export function SummaryStrip({ stats }: SummaryStripProps) {
     {
       key: "disetujui",
       value: stats.disetujui,
-      href: "/dokumen?status=DISETUJUI",
+      href: buildDocumentsHref(prodiId, "DISETUJUI"),
       line1: STRINGS_ID.summaryStrip.disetujuiLine1,
       line2: STRINGS_ID.summaryStrip.disetujuiLine2,
       icon: CircleCheck,
@@ -108,7 +121,7 @@ export function SummaryStrip({ stats }: SummaryStripProps) {
     {
       key: "menunggu",
       value: stats.menunggu,
-      href: "/dokumen?status=MENUNGGU_VERIFIKASI",
+      href: buildDocumentsHref(prodiId, "MENUNGGU_VERIFIKASI"),
       line1: STRINGS_ID.summaryStrip.menungguLine1,
       icon: Clock,
       iconBoxClass: "bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)]",
@@ -116,7 +129,7 @@ export function SummaryStrip({ stats }: SummaryStripProps) {
     {
       key: "revisi",
       value: stats.revisi,
-      href: "/dokumen?status=PERLU_REVISI",
+      href: buildDocumentsHref(prodiId, "PERLU_REVISI"),
       line1: STRINGS_ID.summaryStrip.revisiLine1,
       icon: TriangleAlert,
       iconBoxClass: "bg-[var(--status-revision-bg)] text-[var(--status-revision-fg)]",
@@ -124,7 +137,7 @@ export function SummaryStrip({ stats }: SummaryStripProps) {
     {
       key: "belum",
       value: stats.belum,
-      href: "/dokumen?status=BELUM_DIUNGGAH",
+      href: buildDocumentsHref(prodiId, "BELUM_DIUNGGAH"),
       line1: STRINGS_ID.summaryStrip.belumLine1,
       icon: FileX,
       iconBoxClass: "bg-[var(--status-unuploaded-bg)] text-[var(--status-unuploaded-fg)]",

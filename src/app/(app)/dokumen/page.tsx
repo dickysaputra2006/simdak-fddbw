@@ -61,12 +61,16 @@ export default async function DokumenPage({ searchParams }: DokumenPageProps) {
 
   const initialQuery = resolvedSearchParams.q?.trim() ?? "";
 
+  const resolvedProdi =
+    matchedProdi ?? prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
+  const prodiDisplayName = resolvedProdi?.nama ?? prodiId;
+
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.dokumenSaya }]} />
         <Link
-          href="/#kriteria-akreditasi"
+          href={`/program-studi/${encodeURIComponent(prodiId)}#kriteria-akreditasi`}
           data-testid="back-to-criteria-cards"
           className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-bold text-[var(--brand-700)] shadow-2xs transition-colors hover:border-[var(--brand-700)] hover:bg-[var(--brand-100)]/40"
         >
@@ -82,6 +86,7 @@ export default async function DokumenPage({ searchParams }: DokumenPageProps) {
         initialCriterion={initialCriterion}
         initialStatus={initialStatus}
         initialQuery={initialQuery}
+        heading={`${STRINGS_ID.shellPages.dokumenTabTitle} — ${prodiDisplayName}`}
       />
     </div>
   );

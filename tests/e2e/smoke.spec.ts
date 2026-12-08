@@ -195,7 +195,9 @@ test.describe("Tahap 2 — Dashboard Prodi TI, Perhitungan Stats, dan 3D Halus (
       await expect(page.getByTestId("doc-row-DOC-TI-004")).toBeVisible();
 
       await page.getByTestId("back-to-criteria-cards").click();
-      await page.waitForURL((url) => url.pathname === "/" && url.hash === "#kriteria-akreditasi");
+      await page.waitForURL(
+        (url) => url.pathname === "/program-studi/TI" && url.hash === "#kriteria-akreditasi",
+      );
       const criteriaSectionBox = await page.locator("#kriteria-akreditasi").boundingBox();
       expect(criteriaSectionBox).not.toBeNull();
       expect(criteriaSectionBox?.y ?? 999).toBeLessThan(260);
@@ -366,8 +368,14 @@ test.describe("Tahap 3 — Daftar Dokumen, Detail DOC-TI-003, Rekapitulasi, dan 
     await page.getByTestId("legend-item-DISETUJUI").click();
     await expect(page.getByTestId("rekap-selected-status-banner")).toBeVisible();
 
-    // Verifikasi endpoint Export CSV (format rapi Excel UTF-8 BOM + header Indonesia)
-    const csvRes = await page.request.get("/api/export?prodiId=TI");
+    // Verifikasi endpoint Export Excel (.xlsx) & CSV fallback
+    const xlsxRes = await page.request.get("/api/export?prodiId=TI");
+    expect(xlsxRes.status()).toBe(200);
+    expect(xlsxRes.headers()["content-type"]).toContain(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    const csvRes = await page.request.get("/api/export?prodiId=TI&format=csv");
     expect(csvRes.status()).toBe(200);
     const csvText = await csvRes.text();
     expect(csvText.startsWith("\uFEFF")).toBe(true);
@@ -407,7 +415,7 @@ test.describe("Tahap 3 — Daftar Dokumen, Detail DOC-TI-003, Rekapitulasi, dan 
     await page.getByTestId("btn-upload-version").click();
     await expect(page.getByTestId("upload-dialog")).toBeVisible();
     await page.getByTestId("upload-submit-button").click();
-    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu LPM");
+    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
     await expect(page.locator('[data-meta-row="versi"]')).toContainText("v1");
 
     // Langkah 4b: Ganti peran ke DEKAN menggunakan RoleSwitcher
@@ -444,7 +452,7 @@ test.describe("Tahap 3 — Daftar Dokumen, Detail DOC-TI-003, Rekapitulasi, dan 
       .locator('textarea[name="replyNote"]')
       .fill("Lembar pengesahan halaman kedua telah ditandatangani lengkap pada v2.");
     await page.getByTestId("upload-submit-button").click();
-    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu LPM");
+    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
     await expect(page.locator('[data-meta-row="versi"]')).toContainText("v2");
 
     // Pastikan versi lama (v1) dan versi baru (v2) keduanya tetap tersimpan di tab Riwayat
@@ -461,7 +469,7 @@ test.describe("Tahap 3 — Daftar Dokumen, Detail DOC-TI-003, Rekapitulasi, dan 
     await expect(page.getByTestId("verify-dialog")).toBeVisible();
     await page.getByTestId("verify-submit-button").click();
     await expect(page.getByTestId("vote-card-PIMPINAN")).toContainText("Setuju");
-    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu LPM");
+    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
 
     // Langkah 4e: Ganti peran ke LPM -> setelah LPM ikut menyetujui, status menjadi Disetujui
     await page.getByTestId(roleTriggerTestId).click();
@@ -531,10 +539,18 @@ test.describe("Tahap 4 — Pratinjau Server, Allowlist Login Google, dan Keamana
     const loginCard = page.getByTestId("login-card");
     await expect(loginCard).toBeVisible();
     await expect(page.getByTestId("google-oauth-link")).toBeVisible();
+    await expect(page.getByTestId("login-email-input")).toHaveCount(0);
 
-    // Uji email tidak terdaftar -> tampil alert "Akun belum terdaftar"
-    await page.getByTestId("login-email-input").fill("tidak.terdaftar@fddbw.ac.id");
-    await page.getByTestId("login-verify-submit").click();
+    // Uji API allowlist di mode demo: email tidak terdaftar ditolak
+    const unregisteredRes = await page.request.post("/api/auth/google", {
+      data: { email: "tidak.terdaftar@fddbw.ac.id" },
+    });
+    expect(unregisteredRes.status()).toBe(200);
+    const unregisteredJson = (await unregisteredRes.json()) as { allowed: boolean };
+    expect(unregisteredJson.allowed).toBe(false);
+
+    // Uji tampilan alert error di /login saat callback error=unregistered
+    await page.goto("/login?error=unregistered");
     const errorAlert = page.getByTestId("login-error-alert");
     await expect(errorAlert).toBeVisible();
     await expect(errorAlert).toContainText("Akun belum terdaftar");
@@ -565,17 +581,21 @@ test.describe("Tahap 4 — Pratinjau Server, Allowlist Login Google, dan Keamana
       fullPage: false,
     });
 
-    // Kembalikan ke Mode Terang, lalu login dengan akun terdaftar di tab Users (dekan@fddbw.ac.id)
+    // Kembalikan ke Mode Terang, lalu verifikasi sesi Google allowlist terdaftar (dekan@fddbw.ac.id)
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
     await page.evaluate(() => {
       delete document.documentElement.dataset.theme;
     });
 
-    await page.getByTestId("login-email-input").fill("dekan@fddbw.ac.id");
-    await page.getByTestId("login-verify-submit").click();
+    const allowRes = await page.request.post("/api/auth/google", {
+      data: { email: "dekan@fddbw.ac.id" },
+    });
+    expect(allowRes.status()).toBe(200);
+    const allowJson = (await allowRes.json()) as { allowed: boolean };
+    expect(allowJson.allowed).toBe(true);
 
-    // Setelah allowlist terverifikasi, diarahkan ke Dashboard (/) dengan sesi DEKAN aktif
-    await page.waitForURL((url) => url.pathname === "/");
+    // Setelah allowlist terverifikasi, buka Dashboard (/) dengan sesi DEKAN aktif
+    await page.goto("/");
     await expect(page.locator(":visible", { hasText: "Dekan 👋" }).first()).toBeVisible();
 
     // Keluar sesi (signout) dan kembalikan ke kondisi awal
@@ -919,7 +939,7 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
     await page.goto("/dokumen/DOC-TI-007");
     await page.getByTestId("btn-upload-version").click();
     await page.getByTestId("upload-submit-button").click();
-    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu LPM");
+    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
 
     // 2. WADEK (Pimpinan) setuju v1 -> masih Menunggu LPM
     await page.getByTestId(roleTriggerTestId).click();
@@ -927,7 +947,7 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
     await page.getByTestId("btn-approve-doc").click();
     await page.getByTestId("verify-submit-button").click();
     await expect(page.getByTestId("vote-card-PIMPINAN")).toContainText("Setuju");
-    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu LPM");
+    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
 
     // 3. LPM meminta revisi v1 -> status menjadi Perlu Revisi
     await page.getByTestId(roleTriggerTestId).click();
@@ -976,7 +996,7 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
     await page.getByTestId("btn-admin-reset-verification").click();
     await expect(page.getByTestId("admin-confirm-dialog")).toBeVisible();
     await page.getByTestId("admin-confirm-submit").click();
-    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu LPM");
+    await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
 
     await page.getByTestId("btn-admin-delete-file").click();
     await expect(page.getByTestId("admin-confirm-dialog")).toBeVisible();
@@ -1187,8 +1207,20 @@ test.describe("Fase 5 — Tanpa Singkatan FDDBW/Prodi di UI dan Format Export CS
       expect(authText).toContain("Fakultas Dharma Duta dan Brahma Widya");
     }
 
-    // 3. Verifikasi format Export CSV per Prodi & Lintas Prodi (ALL) untuk Excel
-    const tiCsvRes = await page.request.get("/api/export?prodiId=TI");
+    // 3. Verifikasi format Export Excel (.xlsx) & fallback CSV per Prodi & Lintas Prodi (ALL)
+    const tiXlsxRes = await page.request.get("/api/export?prodiId=TI");
+    expect(tiXlsxRes.status()).toBe(200);
+    expect(tiXlsxRes.headers()["content-type"]).toContain(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    const tiXlsxDisp = tiXlsxRes.headers()["content-disposition"] ?? "";
+    expect(tiXlsxDisp).toContain("Teknologi_Informasi.xlsx");
+    expect(tiXlsxDisp).not.toContain("FDDBW");
+    const tiXlsxBytes = await tiXlsxRes.body();
+    expect(tiXlsxBytes[0]).toBe(0x50);
+    expect(tiXlsxBytes[1]).toBe(0x4b);
+
+    const tiCsvRes = await page.request.get("/api/export?prodiId=TI&format=csv");
     expect(tiCsvRes.status()).toBe(200);
     const tiDisp = tiCsvRes.headers()["content-disposition"] ?? "";
     expect(tiDisp).toContain("Teknologi_Informasi.csv");
@@ -1214,13 +1246,38 @@ test.describe("Fase 5 — Tanpa Singkatan FDDBW/Prodi di UI dan Format Export CS
     });
     expect(createFilDoc.status()).toBe(201);
 
-    const allCsvRes = await page.request.get("/api/export?prodiId=ALL");
+    const allXlsxRes = await page.request.get("/api/export?prodiId=ALL");
+    expect(allXlsxRes.status()).toBe(200);
+    expect(allXlsxRes.headers()["content-type"]).toContain(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    const allCsvRes = await page.request.get("/api/export?prodiId=ALL&format=csv");
     expect(allCsvRes.status()).toBe(200);
     const allCsv = await allCsvRes.text();
     expect(allCsv.startsWith("\uFEFF")).toBe(true);
     expect(allCsv).toContain("Filsafat");
     expect(allCsv).toContain("Teknologi Informasi");
     expect(allCsv).not.toContain("FDDBW");
+
+    // 4. Dosen TI membuka dashboard PRODI-1 (Filsafat) -> klik K1 masuk ke dokumen Filsafat dalam mode baca
+    await page.request.post("/api/auth/signout");
+    await page.goto("/login");
+    await page.getByTestId("login-identifier-input").fill("dosen1.ti");
+    await page.getByTestId("login-password-input").fill("Simdak2026!");
+    await page.getByTestId("login-password-submit").click();
+    await page.waitForURL((url) => url.pathname === "/program-studi/TI");
+
+    await page.goto("/program-studi/PRODI-1");
+    await page.locator('[data-kriteria-id="K1"]').click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/dokumen" &&
+        url.searchParams.get("prodiId") === "PRODI-1" &&
+        url.searchParams.get("kriteria") === "K1",
+    );
+    await expect(page.getByTestId("document-table-section")).toContainText("Filsafat");
+    await expect(page.getByTestId("btn-open-create-doc")).toHaveCount(0);
 
     // Kembalikan state bersih
     await page.request.post("/api/auth/signout");

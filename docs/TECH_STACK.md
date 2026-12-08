@@ -13,6 +13,7 @@
 | Animasi | `motion` (Framer Motion) | MIT |
 | 3D | `three`, `@react-three/fiber`, `@react-three/drei` | MIT |
 | Grafik | Recharts (donut) | MIT |
+| Ekspor Excel | `exceljs` (`.xlsx` terformat) | MIT |
 | Auth | Auth.js (NextAuth) dengan provider Google & akun MySQL (`bcryptjs`) | ISC / MIT |
 | Database | `mysql2` (MySQL / MariaDB XAMPP & VPS) | MIT |
 | Google API | `googleapis` (Drive v3, Sheets v4) | Apache 2.0 |

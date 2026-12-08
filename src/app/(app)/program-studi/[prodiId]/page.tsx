@@ -76,11 +76,12 @@ export default async function ProdiDashboardPage({ params }: ProdiPageProps) {
       {/* Tampilan Desktop & Tablet (>= 768 px) sesuai Mockup Desktop Dashboard TI */}
       <div className="hidden flex-col gap-4 md:flex">
         <HeroProdi prodi={prodi} instrumen={instrumen} />
-        <SummaryStrip stats={stats} />
+        <SummaryStrip stats={stats} prodiId={prodi.prodiId} />
       </div>
 
       {/* Tab & Grid Kriteria K1-K9 */}
       <ProdiDashboardClient
+        prodiId={prodi.prodiId}
         prodiNama={prodi.nama}
         stats={stats}
         criteriaStats={criteriaStats}

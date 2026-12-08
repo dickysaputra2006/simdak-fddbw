@@ -13,7 +13,6 @@ function LoginFormContent() {
   const searchParams = useSearchParams();
   const identifierInputId = useId();
   const passwordInputId = useId();
-  const emailInputId = useId();
   const errorBannerId = useId();
 
   const initialErrorParam = searchParams.get("error");
@@ -21,15 +20,13 @@ function LoginFormContent() {
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [email, setEmail] = useState("");
   const [submittingPassword, setSubmittingPassword] = useState(false);
-  const [submittingEmail, setSubmittingEmail] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(initialErrorParam);
   const [customErrorMessage, setCustomErrorMessage] = useState<string | null>(null);
 
   const handlePasswordSignIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submittingPassword || submittingEmail) {
+    if (submittingPassword) {
       return;
     }
 
@@ -73,48 +70,6 @@ function LoginFormContent() {
       setErrorCode("credentials");
       setCustomErrorMessage(STRINGS_ID.loginPage.invalidCredentialsDescription);
       setSubmittingPassword(false);
-    }
-  };
-
-  const handleEmailSignIn = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submittingEmail || submittingPassword) {
-      return;
-    }
-
-    if (!email.trim() || !email.includes("@")) {
-      setErrorCode("unregistered");
-      setCustomErrorMessage(null);
-      return;
-    }
-
-    setSubmittingEmail(true);
-    setErrorCode(null);
-    setCustomErrorMessage(null);
-
-    try {
-      const res = await fetch("/api/auth/google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-
-      const data = (await res.json()) as {
-        allowed?: boolean;
-        errorCode?: string;
-      };
-
-      if (!res.ok || !data.allowed) {
-        setErrorCode(data.errorCode === "DOMAIN_NOT_ALLOWED" ? "domain" : "unregistered");
-        setSubmittingEmail(false);
-        return;
-      }
-
-      router.push("/");
-      router.refresh();
-    } catch {
-      setErrorCode("unregistered");
-      setSubmittingEmail(false);
     }
   };
 
@@ -272,54 +227,6 @@ function LoginFormContent() {
           <LogIn aria-hidden="true" className="h-4 w-4" />
           <span>{STRINGS_ID.loginPage.googleButton}</span>
         </a>
-
-        {/* Form Verifikasi Allowlist Email Google */}
-        <form
-          method="post"
-          onSubmit={(e) => void handleEmailSignIn(e)}
-          noValidate
-          className="space-y-3"
-        >
-          <div>
-            <label
-              htmlFor={emailInputId}
-              className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-            >
-              {STRINGS_ID.loginPage.emailInputLabel}
-            </label>
-            <input
-              id={emailInputId}
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value);
-                if (errorCode) {
-                  setErrorCode(null);
-                  setCustomErrorMessage(null);
-                }
-              }}
-              aria-describedby={errorCode ? errorBannerId : undefined}
-              placeholder={STRINGS_ID.loginPage.emailInputPlaceholder}
-              data-testid="login-email-input"
-              className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--text)]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={submittingEmail}
-            data-testid="login-verify-submit"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2.5 text-xs font-bold text-[var(--text)] hover:border-[var(--brand-700)] hover:bg-[var(--brand-100)] disabled:opacity-60"
-          >
-            {STRINGS_ID.loginPage.verifyEmailButton}
-          </button>
-        </form>
 
         <div className="text-center">
           <Link
