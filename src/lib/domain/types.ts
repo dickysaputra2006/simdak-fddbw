@@ -266,8 +266,6 @@ export interface EncryptedSettingRecord {
 export type SidebarMenuKey =
   "beranda" | "programStudi" | "dokumenSaya" | "verifikasi" | "rekap" | "pengaturan";
 
-export type BottomNavKey = "beranda" | "programStudi" | "dokumen" | "verifikasi" | "rekap";
-
 export type ProgressVariant = "upload" | "approve";
 
 export type ProdiDashboardTabKey = "kriteria" | "dokumen" | "ringkasan" | "riwayat";

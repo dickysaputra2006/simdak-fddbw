@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { BottomNav } from "@/components/layout/BottomNav";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { MobileDrawer } from "@/components/layout/MobileDrawer";
 import { RoleProvider, useRole } from "@/features/auth/components/RoleContext";
@@ -93,7 +92,7 @@ function AppShellInner({
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 px-4 py-4 pb-24 focus:outline-none md:px-6 md:py-5 md:pb-8 print:block print:p-0"
+          className="flex-1 px-4 py-4 pb-6 focus:outline-none md:px-6 md:py-5 md:pb-8 print:block print:p-0"
         >
           {systemAlert && user.role === "SUPER_ADMIN" ? (
             <div
@@ -116,8 +115,6 @@ function AppShellInner({
           {children}
         </main>
       </div>
-
-      <BottomNav />
 
       <CommandPalette
         open={searchOpen}

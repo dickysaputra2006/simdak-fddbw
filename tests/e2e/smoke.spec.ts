@@ -40,11 +40,12 @@ test.describe("Tahap 2 — Dashboard Prodi TI, Perhitungan Stats, dan 3D Halus (
     expect(lightBg).toBe("rgb(248, 250, 252)");
 
     if (isMobile) {
-      // Pada mobile (390x844): BottomNav tampil dan ukuran sentuh >= 44px
-      const bottomNav = page.getByRole("navigation", { name: "Menu bawah" });
-      await expect(bottomNav).toBeVisible();
-      const firstNavLinkBox = await bottomNav.getByRole("link", { name: "Beranda" }).boundingBox();
-      expect(firstNavLinkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+      // Pada mobile (390x844): menu bawah telah dihapus; tombol menu hamburger tampil dan >= 44px
+      await expect(page.getByRole("navigation", { name: "Menu bawah" })).toHaveCount(0);
+      const mobileMenuBtn = page.getByRole("button", { name: "Buka menu navigasi" });
+      await expect(mobileMenuBtn).toBeVisible();
+      const mobileMenuBox = await mobileMenuBtn.boundingBox();
+      expect(mobileMenuBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
       // Verifikasi tampilan Mobile Dashboard sesuai Mockup 09
       const mobileView = page.getByTestId("mobile-dashboard-view");
@@ -117,9 +118,8 @@ test.describe("Tahap 2 — Dashboard Prodi TI, Perhitungan Stats, dan 3D Halus (
       });
       await expect(k1Card).toHaveAttribute("data-tilt-active", "false");
     } else {
-      // Pada desktop (1280x720): Sidebar utama tampil, BottomNav tersembunyi
+      // Pada desktop (1280x720): Sidebar utama tampil
       await expect(page.getByRole("navigation", { name: "Menu utama" })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Menu bawah" })).toBeHidden();
 
       // Verifikasi Hero Prodi TI & stabilitas WebGL saat kursor bergerak cepat di atas Hero
       const heroHeading = page.getByRole("heading", { name: "Teknologi Informasi" });
@@ -1384,6 +1384,152 @@ test.describe("Fase 5 — Tanpa Singkatan FDDBW/Prodi di UI dan Format Export CS
       expect(await docThead.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
     }
 
+    await page.request.post("/api/auth/signout");
+    await page.request.post("/api/demo-role", {
+      data: { role: "OPERATOR_PRODI", resetSeed: true, seedMode: "env" },
+    });
+
+    expect(consoleErrors).toEqual([]);
+  });
+});
+
+test.describe("Fix #23 — Cetak / Simpan PDF Rekapitulasi A4 Bersih & Tema Terang", () => {
+  test("mencetak dokumen A4 bertema terang khusus konten rekap tanpa elemen navigasi di desktop dan mobile", async ({
+    page,
+  }, testInfo) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        consoleErrors.push(msg.text());
+      }
+    });
+
+    const isMobile = testInfo.project.name.includes("mobile");
+
+    await page.request.post("/api/auth/signout");
+    await page.request.post("/api/demo-role", {
+      data: { role: "SUPER_ADMIN", resetSeed: true, seedMode: "demo" },
+    });
+
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+    await page.goto("/rekap?prodiId=TI");
+    await expect(page.getByTestId("rekap-view")).toBeVisible();
+
+    // Aktifkan Mode Gelap di layar terlebih dahulu untuk memverifikasi cetak tetap memakai tema Terang
+    const darkBtn = page.locator('button[aria-label="Mode gelap"]:visible').first();
+    await darkBtn.click();
+    await expect(darkBtn).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+      "rgb(11, 20, 18)",
+    );
+
+    // Simulasikan mode cetak pada ukuran A4 portrait
+    await page.emulateMedia({ media: "print" });
+
+    // Seluruh elemen UI layar & navigasi harus tersembunyi saat cetak
+    await expect(page.locator("header").first()).toBeHidden();
+    await expect(page.locator("aside").first()).toBeHidden();
+    await expect(page.getByRole("navigation", { name: "Menu bawah" })).toBeHidden();
+    await expect(page.getByRole("navigation", { name: "Jejak navigasi" })).toBeHidden();
+    await expect(page.getByTestId("rekap-view")).toBeHidden();
+
+    // Komponen cetak khusus harus tampil dengan tema terang
+    const printSheet = page.getByTestId("rekap-print-sheet");
+    await expect(printSheet).toBeVisible();
+
+    const printColors = await page.evaluate(() => {
+      const sheet = document.querySelector('[data-testid="rekap-print-sheet"]') as HTMLElement;
+      return {
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        sheetBg: getComputedStyle(sheet).backgroundColor,
+        sheetText: getComputedStyle(sheet).color,
+      };
+    });
+    expect(printColors.bodyBg).toBe("rgb(255, 255, 255)");
+    expect(printColors.sheetBg).toBe("rgb(255, 255, 255)");
+    expect(printColors.sheetText).toBe("rgb(15, 23, 42)");
+
+    // Verifikasi isi kop, donat, progres, dan tabel K1-K9 + Total
+    await expect(page.getByTestId("print-kop")).toContainText(
+      "Sistem Dokumen Akreditasi — Fakultas Dharma Duta dan Brahma Widya",
+    );
+    await expect(page.getByTestId("print-prodi-name")).toContainText("Teknologi Informasi");
+    await expect(page.getByTestId("print-date")).toContainText("WIB");
+    expect(await printSheet.innerText()).not.toContain("FDDBW");
+
+    await expect(page.getByTestId("print-donut-svg")).toBeVisible();
+    await expect(page.getByTestId("print-donut-box")).toContainText("250");
+    await expect(page.getByTestId("print-donut-box")).toContainText("Dokumen");
+    const printLegend = page.getByTestId("print-donut-legend");
+    await expect(printLegend).toContainText("Disetujui");
+    await expect(printLegend).toContainText("155 (62%)");
+    await expect(printLegend).toContainText("Menunggu");
+    await expect(printLegend).toContainText("30 (12%)");
+    await expect(printLegend).toContainText("Revisi");
+    await expect(printLegend).toContainText("10 (4%)");
+    await expect(printLegend).toContainText("Belum");
+    await expect(printLegend).toContainText("55 (22%)");
+
+    await expect(page.getByTestId("print-progress-akreditasi")).toContainText("Progres Akreditasi");
+    await expect(page.getByTestId("print-progress-akreditasi")).toContainText("62%");
+    await expect(page.getByTestId("print-progress-unggah")).toContainText("Progres Unggah Bukti");
+    await expect(page.getByTestId("print-progress-unggah")).toContainText("195 / 250 (78%)");
+
+    const printTable = page.getByTestId("print-criteria-table");
+    await expect(printTable).toContainText("K1");
+    await expect(printTable).toContainText("K9");
+    await expect(printTable).toContainText("Total (Teknologi Informasi)");
+
+    // Uji tata letak dokumen A4 portrait (sejajar 2 kolom & muat 1 halaman A4)
+    await page.setViewportSize({ width: 794, height: 1123 });
+    const a4Metrics = await page.evaluate(() => {
+      const sheet = document.querySelector('[data-testid="rekap-print-sheet"]') as HTMLElement;
+      const donutBox = document.querySelector('[data-testid="print-donut-box"]') as HTMLElement;
+      const progressBox = document.querySelector(
+        '[data-testid="print-progress-box"]',
+      ) as HTMLElement;
+      const dRect = donutBox.getBoundingClientRect();
+      const pRect = progressBox.getBoundingClientRect();
+      const sRect = sheet.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        sheetHeight: sRect.height,
+        donutY: dRect.y,
+        progressY: pRect.y,
+        donutX: dRect.x,
+        progressX: pRect.x,
+      };
+    });
+    expect(a4Metrics.overflow).toBe(false);
+    expect(Math.abs(a4Metrics.donutY - a4Metrics.progressY)).toBeLessThan(10);
+    expect(a4Metrics.progressX).toBeGreaterThan(a4Metrics.donutX);
+    expect(a4Metrics.sheetHeight).toBeLessThanOrEqual(1122);
+
+    // Hasilkan PDF biner nyata pada Chromium desktop dan pastikan valid
+    if (!isMobile) {
+      const pdfBuf = await page.pdf({ format: "A4", printBackground: true });
+      expect(pdfBuf.byteLength).toBeGreaterThan(5000);
+      expect(pdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    }
+
+    // Kembalikan viewport & media screen lalu uji Prodi lain (PRODI-1 / Filsafat)
+    await page.setViewportSize(
+      isMobile ? { width: 390, height: 844 } : { width: 1280, height: 720 },
+    );
+    await page.emulateMedia({ media: "screen" });
+    await page.goto("/rekap?prodiId=PRODI-1");
+    await expect(page.getByTestId("rekap-view")).toBeVisible();
+
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByTestId("rekap-print-sheet")).toBeVisible();
+    await expect(page.getByTestId("print-prodi-name")).toContainText("Filsafat");
+    await expect(page.getByTestId("print-criteria-table")).toContainText("K1");
+    await expect(page.getByTestId("print-criteria-table")).toContainText("K9");
+    await expect(page.getByTestId("print-criteria-table")).toContainText("Total (Filsafat)");
+
+    // Kembalikan ke Mode Terang, media screen, dan seed bersih
+    await page.emulateMedia({ media: "screen" });
+    await page.locator('button[aria-label="Mode terang"]:visible').first().click();
     await page.request.post("/api/auth/signout");
     await page.request.post("/api/demo-role", {
       data: { role: "OPERATOR_PRODI", resetSeed: true, seedMode: "env" },

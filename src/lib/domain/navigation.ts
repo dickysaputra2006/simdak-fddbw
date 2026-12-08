@@ -1,5 +1,5 @@
 import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
-import type { BottomNavKey, Role, SidebarMenuKey, UserProfile } from "@/lib/domain/types";
+import type { Role, SidebarMenuKey, UserProfile } from "@/lib/domain/types";
 
 export interface NavItem<K extends string> {
   key: K;
@@ -52,50 +52,6 @@ export function getSidebarMenuItems(
   }
 
   return items;
-}
-
-/**
- * Menentukan menu Bottom Navigation pada layar mobile (< 768px).
- */
-export function getBottomNavItems(): NavItem<BottomNavKey>[] {
-  return [
-    { key: "beranda", href: "/" },
-    { key: "dokumen", href: "/dokumen" },
-    { key: "verifikasi", href: "/verifikasi" },
-    { key: "rekap", href: "/rekap" },
-  ];
-}
-
-export function getBottomNavItemsForUser(
-  user: Pick<UserProfile, "role"> & Partial<Pick<UserProfile, "userId" | "aktif">>,
-): NavItem<BottomNavKey>[] {
-  const isGuest = user.userId === "UNAUTHENTICATED" || user.aktif === false;
-  if (isGuest) {
-    return [
-      { key: "beranda", href: "/" },
-      { key: "dokumen", href: "/dokumen" },
-    ];
-  }
-
-  switch (user.role) {
-    case "OPERATOR_PRODI":
-      return [
-        { key: "beranda", href: "/" },
-        { key: "dokumen", href: "/dokumen" },
-        { key: "rekap", href: "/rekap" },
-      ];
-    case "DEKAN":
-    case "WADEK":
-    case "LPM":
-      return [
-        { key: "beranda", href: "/" },
-        { key: "programStudi", href: "/program-studi" },
-        { key: "verifikasi", href: "/verifikasi" },
-        { key: "rekap", href: "/rekap" },
-      ];
-    case "SUPER_ADMIN":
-      return getBottomNavItems();
-  }
 }
 
 export function isRouteActive(pathname: string, itemHref: string): boolean {

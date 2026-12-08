@@ -1,5 +1,4 @@
 import type {
-  BottomNavKey,
   DocStatus,
   ProdiDashboardTabKey,
   ProgressVariant,
@@ -19,7 +18,6 @@ export const STRINGS_ID = {
   a11y: {
     skipToContent: "Lewati ke konten utama",
     primaryNav: "Menu utama",
-    bottomNav: "Menu bawah",
     breadcrumbNav: "Jejak navigasi",
     toggleSidebarDesktop: "Ciutkan atau bentangkan bilah sisi",
     openMobileMenu: "Buka menu navigasi",
@@ -58,13 +56,6 @@ export const STRINGS_ID = {
     rekap: "Export / Rekap",
     pengaturan: "Pengaturan",
   } satisfies Record<SidebarMenuKey, string>,
-  bottomNav: {
-    beranda: "Beranda",
-    programStudi: "Prodi",
-    dokumen: "Dokumen",
-    verifikasi: "Verifikasi",
-    rekap: "Rekap",
-  } satisfies Record<BottomNavKey, string>,
   roles: {
     OPERATOR_PRODI: "Dosen Prodi",
     WADEK: "Wadek",
