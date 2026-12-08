@@ -126,7 +126,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
     2. Rate limiter login mempercayai nilai pertama `X-Forwarded-For` tanpa sanitasi IP/proxy tepercaya dan `Map` penyimpan timestamp tidak dibersihkan secara berkala.
   - **Langkah perbaikan:** Tambahkan pemeriksaan *magic bytes* buffer unggahan di server, baca batas maksimum dari konfigurasi `UPLOAD_MAX_MB`, serta tambahkan pembersihan entri kedaluwarsa (`sweepExpired`) di `SlidingWindowRateLimiter`.
 
-- [ ] **7. Lengkapi aksesibilitas form, *empty state*, penanganan galat API, & konfirmasi aksi di seluruh panel Admin**
+- [x] **7. Lengkapi aksesibilitas form, *empty state*, penanganan galat API, & konfirmasi aksi di seluruh panel Admin** *(Selesai — commit `1870f14`)*
   - **Prioritas:** Sedang | **Estimasi:** Sedang
   - **Berkas:**
     - `src/features/master-data/components/AdminUsersPanel.tsx:335-496`
@@ -147,7 +147,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
 
 ### Tahap 3 — Sedang (Mode Gelap, Konsistensi Prodi, Sticky Header Mobile, & Sesi 401)
 
-- [ ] **8. Perbaiki kontras Mode Gelap & aktifkan `@custom-variant dark` Tailwind v4**
+- [x] **8. Perbaiki kontras Mode Gelap & aktifkan `@custom-variant dark` Tailwind v4** *(Selesai — commit `36be6ce`; catatan: `/rekap` / `RekapClient.tsx` tidak diubah karena sudah disetujui pengguna)*
   - **Prioritas:** Tinggi | **Estimasi:** Sedang
   - **Berkas:**
     - `src/styles/tokens.css:1-7, 170-189`
@@ -200,7 +200,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
 
 ### Tahap 4 — Sedang–Berat (Penataan Ulang Halaman Utama, Konsolidasi Kode, & Optimasi Bundle)
 
-- [ ] **12. Tata ulang Halaman Dokumen (`/dokumen`): hapus 5 kartu Prodi, pakai filter Prodi di toolbar (seperti Verifikasi Dokumen)**
+- [x] **12. Tata ulang Halaman Dokumen (`/dokumen`): hapus 5 kartu Prodi, pakai filter Prodi di toolbar (seperti Verifikasi Dokumen)** *(Selesai — commit `5e30d6f`)*
   - **Prioritas:** Tinggi | **Estimasi:** Sedang
   - **Berkas:**
     - `src/app/(app)/dokumen/page.tsx:40-182`
@@ -212,7 +212,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
     - Tambahkan filter dropdown **Program Studi** di toolbar `DocumentTable` (sejajar dengan pencarian, filter Kriteria, dan filter Status, mengikuti pola `VerifikasiQueueClient`) untuk seluruh peran lintas prodi (`SUPER_ADMIN`, `DEKAN`, `WADEK`, `LPM`), sehingga tabel dokumen langsung tampil di bagian atas layar.
     - Sesuaikan label navigasi menu menjadi `"Daftar Dokumen"` untuk peran selain `OPERATOR_PRODI` (tetap `"Dokumen Saya"` untuk Dosen Prodi).
 
-- [ ] **13. Tata ulang Halaman Beranda (`/`) untuk Dekan, Wadek, LPM, & Super Admin**
+- [x] **13. Tata ulang Halaman Beranda (`/`) untuk Dekan, Wadek, LPM, & Super Admin** *(Selesai — commit `da7e4fe`)*
   - **Prioritas:** Tinggi | **Estimasi:** Sedang–Berat
   - **Berkas:**
     - `src/features/dashboard/components/FacultyHomeView.tsx`
@@ -225,7 +225,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
        - *Dekan, Wadek, & LPM:* Antrean Verifikasi Terbaru (maks. 5 dokumen menunggu giliran sisi mereka + tombol `Detail`/`Verifikasi` + tautan ke `/verifikasi`).
        - *Super Admin:* Aktivitas/Notifikasi Terbaru (maks. 5 baris) + 1 baris ringkas status kesehatan sistem (MySQL & Google Drive/Sheets: *Normal* / *Perlu Perhatian* → klik ke `/pengaturan`).
 
-- [ ] **14. Konsolidasi 16 `<dialog>` ke komponen `NativeDialog` terpusat & perbesar target sentuh mobile (≥44px)**
+- [x] **14. Konsolidasi 16 `<dialog>` ke komponen `NativeDialog` terpusat & perbesar target sentuh mobile (≥44px)** *(Selesai — commit `e3117ae`)*
   - **Prioritas:** Sedang | **Estimasi:** Sedang
   - **Berkas:**
     - `src/components/ui/NativeDialog.tsx` *(baru)*
