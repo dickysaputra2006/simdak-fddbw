@@ -22,7 +22,7 @@ describe("Aturan menu navigasi per peran & mode publik (LAPORAN_PERUBAHAN.MD §4
 
   it("menampilkan menu Verifikasi tanpa Dokumen Saya & Pengaturan untuk WADEK, DEKAN, dan LPM", () => {
     for (const role of ["WADEK", "DEKAN", "LPM"] as const) {
-      const items = getSidebarMenuItems(DEMO_USERS[role], "TI");
+      const items = getSidebarMenuItems(DEMO_USERS[role]);
       expect(items.map((item) => item.key)).toEqual([
         "beranda",
         "programStudi",
@@ -33,7 +33,7 @@ describe("Aturan menu navigasi per peran & mode publik (LAPORAN_PERUBAHAN.MD §4
   });
 
   it("menampilkan seluruh 6 menu termasuk Pengaturan untuk SUPER_ADMIN", () => {
-    const items = getSidebarMenuItems(DEMO_USERS.SUPER_ADMIN, "TI");
+    const items = getSidebarMenuItems(DEMO_USERS.SUPER_ADMIN);
     expect(items.map((item) => item.key)).toEqual([
       "beranda",
       "programStudi",

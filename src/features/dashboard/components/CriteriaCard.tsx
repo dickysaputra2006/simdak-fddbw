@@ -22,7 +22,7 @@ import { STRINGS_ID } from "@/lib/strings.id";
 
 const MAX_TILT_DEG = 4; // Batas kemiringan maksimal +-4 derajat agar tetap nyaman dibaca
 
-export const CRITERIA_ICON_MAP: Record<CriteriaIconName, LucideIcon> = {
+const CRITERIA_ICON_MAP: Record<CriteriaIconName, LucideIcon> = {
   target: Target,
   network: Network,
   users: Users,
@@ -113,7 +113,7 @@ export function CriteriaCard({ item, selected = false, onSelect }: CriteriaCardP
       data-tilt-active={tilt.active ? "true" : "false"}
       aria-pressed={selected}
       style={cardStyle}
-      className={`group flex w-full cursor-pointer flex-col justify-between gap-3 rounded-xl border bg-[var(--surface)] p-4 text-left shadow-sm hover:shadow-md ${
+      className={`group flex h-full w-full cursor-pointer flex-col justify-between gap-3 rounded-xl border bg-[var(--surface)] p-4 text-left shadow-sm hover:shadow-md ${
         selected
           ? "border-[var(--brand-700)] ring-2 ring-[var(--brand-700)]/25"
           : "border-[var(--border)] hover:border-[var(--brand-700)]/60"
@@ -130,8 +130,8 @@ export function CriteriaCard({ item, selected = false, onSelect }: CriteriaCardP
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="inline-flex shrink-0 items-center justify-center rounded-md bg-[var(--brand-900)] px-2 py-0.5 text-xs font-bold text-white">
+            <div className="flex min-w-0 items-start gap-2">
+              <span className="mt-0.5 inline-flex shrink-0 items-center justify-center rounded-md bg-[var(--brand-900)] px-2 py-0.5 text-xs font-bold text-white">
                 {kriteria.kriteriaId}
               </span>
               <h3 className="text-sm font-semibold leading-snug text-[var(--text)]">

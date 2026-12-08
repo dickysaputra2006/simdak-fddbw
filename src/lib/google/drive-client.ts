@@ -53,7 +53,7 @@ export interface DriveTransport {
 /**
  * Membentuk nama berkas standar unggahan: `{doc_id}_v{n}_{slug}.{ext}`
  */
-export function buildStandardDriveFileName(
+function buildStandardDriveFileName(
   docId: string,
   nomorVersi: number,
   namaDokumenOrBerkas: string,

@@ -153,7 +153,7 @@ async function listStoredSettingRecords(): Promise<Map<ManagedSettingKey, Encryp
  * Memuat seluruh override pengaturan dari tabel `settings` (mendekripsi nilai rahasia)
  * ke cache runtime agar perubahan pengaturan langsung berlaku tanpa restart server.
  */
-export async function loadRuntimeSettingsOverrides(): Promise<Record<string, string>> {
+async function loadRuntimeSettingsOverrides(): Promise<Record<string, string>> {
   const records = await listStoredSettingRecords();
   const nextOverrides: Record<string, string> = {};
 

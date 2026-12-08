@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { STATUS_COLOR_TOKENS, compositeOver, contrastRatio, parseHexColor } from "@/lib/contrast";
+import {
+  STATUS_COLOR_TOKENS,
+  compositeOver,
+  contrastRatio,
+  parseHexColor,
+} from "./contrast-helpers";
 import { DOC_STATUSES } from "@/lib/domain/types";
 
 const WCAG_AA_NORMAL_TEXT_MIN = 4.5;

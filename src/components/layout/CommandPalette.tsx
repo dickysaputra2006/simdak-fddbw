@@ -201,7 +201,7 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
     };
   }, [open, query, scopedProdiId]);
 
-  const allItems = getSidebarMenuItems(user, scopedProdiId);
+  const allItems = getSidebarMenuItems(user);
   const normalizedQuery = query.trim().toLowerCase();
   const trimmedQuery = query.trim();
   const filteredItems = allItems.filter((item) =>

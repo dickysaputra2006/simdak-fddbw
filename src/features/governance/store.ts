@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { RowDataPacket } from "mysql2/promise";
 import { getMysqlPool, isMysqlConfigured } from "@/lib/db/mysql";
+import { getTodayIsoDateWib } from "@/lib/format";
 import { validateStatusTransition } from "@/features/documents/state-machine";
 import type {
   AllowedMimeType,
@@ -231,7 +232,7 @@ export function maskVotesForViewer(
   return masked;
 }
 
-export async function upsertVerificationVote(input: {
+async function upsertVerificationVote(input: {
   docId: string;
   versionId: string;
   sisi: VerificationSide;
@@ -483,6 +484,52 @@ function matchesHistoryFilter(
   }
 
   return true;
+}
+
+export const MIN_HISTORY_DATE = "2026-01-01";
+
+export type NormalizedHistoryDateRange =
+  { ok: true; fromDate?: string; toDate?: string } | { ok: false; error: string };
+
+/**
+ * Memvalidasi serta membatasi rentang tanggal riwayat antara 2026-01-01 dan hari ini (WIB).
+ */
+export function normalizeHistoryDateRange(
+  rawFrom: string | null | undefined,
+  rawTo: string | null | undefined,
+  todayIso: string = getTodayIsoDateWib(),
+): NormalizedHistoryDateRange {
+  const maxDate = todayIso >= MIN_HISTORY_DATE ? todayIso : MIN_HISTORY_DATE;
+  const isoPattern = /^\d{4}-\d{2}-\d{2}$/;
+
+  const clampDate = (raw: string | null | undefined): string | undefined => {
+    const trimmed = raw?.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    if (!isoPattern.test(trimmed)) {
+      return undefined;
+    }
+    if (trimmed < MIN_HISTORY_DATE) {
+      return MIN_HISTORY_DATE;
+    }
+    if (trimmed > maxDate) {
+      return maxDate;
+    }
+    return trimmed;
+  };
+
+  const fromDate = clampDate(rawFrom);
+  const toDate = clampDate(rawTo);
+
+  if (fromDate && toDate && toDate < fromDate) {
+    return {
+      ok: false,
+      error: 'Tanggal "Sampai" tidak boleh lebih awal dari tanggal "Mulai dari".',
+    };
+  }
+
+  return { ok: true, fromDate, toDate };
 }
 
 export async function listUploadHistory(

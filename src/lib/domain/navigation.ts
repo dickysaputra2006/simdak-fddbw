@@ -1,5 +1,4 @@
-import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
-import type { Role, SidebarMenuKey, UserProfile } from "@/lib/domain/types";
+import type { SidebarMenuKey, UserProfile } from "@/lib/domain/types";
 
 export interface NavItem<K extends string> {
   key: K;
@@ -15,9 +14,7 @@ export interface NavItem<K extends string> {
  */
 export function getSidebarMenuItems(
   user: Pick<UserProfile, "role" | "prodiId"> & Partial<Pick<UserProfile, "userId" | "aktif">>,
-  fallbackProdiId: string = DEFAULT_ACTIVE_PRODI_ID,
 ): NavItem<SidebarMenuKey>[] {
-  void fallbackProdiId;
 
   const isGuest = user.userId === "UNAUTHENTICATED" || user.aktif === false;
   if (isGuest) {
@@ -62,8 +59,4 @@ export function isRouteActive(pathname: string, itemHref: string): boolean {
   return (
     pathname === itemHref || pathname.startsWith(`${baseSegment}/`) || pathname === baseSegment
   );
-}
-
-export function canAccessMyDocumentsMenu(role: Role): boolean {
-  return role === "OPERATOR_PRODI";
 }

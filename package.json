@@ -23,7 +23,6 @@
     "google:check": "node --import ./scripts/register-runtime.mjs scripts/test-google-connection.ts"
   },
   "dependencies": {
-    "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",

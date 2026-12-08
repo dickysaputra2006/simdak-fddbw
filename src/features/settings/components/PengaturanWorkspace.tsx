@@ -13,7 +13,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import { STRINGS_ID } from "@/lib/strings.id";
 
-export const SETTINGS_TAB_KEYS = [
+const SETTINGS_TAB_KEYS = [
   "akun",
   "prodi",
   "kriteria",

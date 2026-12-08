@@ -11,7 +11,7 @@
 | Font | Plus Jakarta Sans lewat `next/font/google` | OFL |
 | Ikon | `lucide-react` | ISC |
 | Animasi | `motion` (Framer Motion) | MIT |
-| 3D | `three`, `@react-three/fiber`, `@react-three/drei` | MIT |
+| 3D | `three`, `@react-three/fiber` | MIT |
 | Grafik | Recharts (donut) | MIT |
 | Ekspor Excel | `exceljs` (`.xlsx` terformat) | MIT |
 | Auth | Auth.js (NextAuth) dengan provider Google & akun MySQL (`bcryptjs`) | ISC / MIT |

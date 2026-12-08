@@ -49,7 +49,7 @@ export function SidebarPanel({
 }: SidebarPanelProps) {
   const pathname = usePathname();
   const authenticated = isAuthenticatedUser(user);
-  const menuItems = getSidebarMenuItems(user, activeProdiId);
+  const menuItems = getSidebarMenuItems(user);
   const initials = getUserInitials(user.nama);
   const roleLabel = STRINGS_ID.roles[user.role];
 
@@ -185,7 +185,7 @@ export interface SidebarProps {
 export function Sidebar({ user, activeProdiId, collapsed, onOpenRoleSwitcher }: SidebarProps) {
   return (
     <aside
-      className={`hidden shrink-0 transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-dvh ${
+      className={`hidden shrink-0 transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-dvh print:hidden ${
         collapsed ? "lg:w-[76px]" : "lg:w-[200px] xl:w-[240px]"
       }`}
     >

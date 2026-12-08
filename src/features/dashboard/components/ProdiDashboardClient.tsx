@@ -58,7 +58,6 @@ export function ProdiDashboardClient({
     void refreshNotifications();
   });
   const [activeTab, setActiveTab] = useState<ProdiDashboardTabKey>("kriteria");
-  const [selectedKriteriaId, setSelectedKriteriaId] = useState<string | null>(null);
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     let nextIndex: number | null = null;
@@ -137,14 +136,7 @@ export function ProdiDashboardClient({
       {/* Panel 1: Kriteria Akreditasi (Grid 3x3 K1-K9) */}
       {activeTab === "kriteria" ? (
         <div id="prodi-tabpanel-kriteria" role="tabpanel" aria-labelledby="prodi-tab-kriteria">
-          <CriteriaGrid
-            prodiId={prodiId}
-            criteriaStats={criteriaStats}
-            subcriteria={subcriteria}
-            documents={documents}
-            selectedKriteriaId={selectedKriteriaId}
-            onSelectKriteria={setSelectedKriteriaId}
-          />
+          <CriteriaGrid prodiId={prodiId} criteriaStats={criteriaStats} />
         </div>
       ) : null}
 

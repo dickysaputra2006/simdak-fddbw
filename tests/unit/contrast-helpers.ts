@@ -36,10 +36,7 @@ function channelToLinear(value255: number): number {
   return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
 }
 
-/**
- * Menghitung luminansi relatif menurut rumus resmi WCAG 2.1.
- */
-export function relativeLuminance(color: RgbColor): number {
+function relativeLuminance(color: RgbColor): number {
   const r = channelToLinear(color.r);
   const g = channelToLinear(color.g);
   const b = channelToLinear(color.b);
