@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   createSignedSessionToken,
+  DEMO_ROLE_COOKIE_NAME,
   getSessionCookieName,
   resolvePublicBaseUrl,
   SESSION_MAX_AGE_SECONDS,
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
 
     const response = NextResponse.redirect(new URL("/", baseUrl));
     response.cookies.delete("simdak_oauth_state");
+    response.cookies.delete(DEMO_ROLE_COOKIE_NAME);
     response.cookies.set(cookieName, sessionToken, {
       httpOnly: true,
       sameSite: "lax",

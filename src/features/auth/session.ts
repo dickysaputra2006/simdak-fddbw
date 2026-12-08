@@ -126,6 +126,10 @@ export function resolvePublicBaseUrl(
     return configuredUrl;
   }
 
+  if (env.NODE_ENV === "production") {
+    throw new Error("NEXTAUTH_URL wajib diisi pada lingkungan produksi.");
+  }
+
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const hostHeader = forwardedHost || request.headers.get("host")?.split(",")[0]?.trim();
   if (hostHeader) {

@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { DEMO_ROLE_COOKIE_NAME, getSessionCookieName } from "@/features/auth/session";
+import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const fetchMetaErr = enforceFetchMetadataIsolation(request);
+  if (fetchMetaErr) {
+    return fetchMetaErr;
+  }
+
   const cookieName = getSessionCookieName();
   const response = NextResponse.json(
     { signedOut: true },

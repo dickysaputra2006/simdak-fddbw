@@ -12,6 +12,9 @@ import {
   resetMockRepositoryState,
 } from "@/lib/repository/mock/mock-repository";
 import { DEMO_USERS } from "@/lib/domain/demo-users";
+import { resolvePublicBaseUrl } from "@/features/auth/session";
+import { POST as signoutPost } from "@/app/api/auth/signout/route";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/crypto";
 import { scrubPiiForLog, SECURITY_HEADERS, validateFetchMetadata } from "@/lib/security/headers";
 import { buildRateLimitHeaders, SlidingWindowRateLimiter } from "@/lib/security/rate-limit";
 
@@ -289,5 +292,50 @@ describe("Tahap 5 — Penguatan Keamanan, Cadangan Spreadsheet, dan Kesiapan 5 P
       }
       resetMockRepositoryState("env");
     }
+  });
+
+  it("mewajibkan SETTINGS_ENCRYPTION_KEY atau SESSION_SECRET serta NEXTAUTH_URL di produksi tanpa mematahkan data lama", () => {
+    const prodMissingEnv = { NODE_ENV: "production" } as NodeJS.ProcessEnv;
+    expect(() => encryptSecretValue("rahasia", prodMissingEnv)).toThrow(
+      "SETTINGS_ENCRYPTION_KEY wajib diisi",
+    );
+
+    const legacySessionEnv = {
+      NODE_ENV: "production",
+      SESSION_SECRET: "kunci-lama-minimal-16-karakter",
+    } as NodeJS.ProcessEnv;
+    const encryptedWithLegacy = encryptSecretValue("token-rahasia", legacySessionEnv);
+    expect(decryptSecretValue(encryptedWithLegacy, legacySessionEnv)).toBe("token-rahasia");
+
+    const prodPrimaryEnv = {
+      NODE_ENV: "production",
+      SETTINGS_ENCRYPTION_KEY: "kunci-baru-minimal-32-karakter-acak",
+    } as NodeJS.ProcessEnv;
+    const encryptedWithPrimary = encryptSecretValue("token-baru", prodPrimaryEnv);
+    expect(decryptSecretValue(encryptedWithPrimary, prodPrimaryEnv)).toBe("token-baru");
+
+    const req = new Request("http://internal/api/auth/google", {
+      headers: { host: "evil.example" },
+    });
+    expect(() => resolvePublicBaseUrl(req, prodMissingEnv)).toThrow("NEXTAUTH_URL wajib diisi");
+    expect(
+      resolvePublicBaseUrl(req, {
+        NODE_ENV: "production",
+        NEXTAUTH_URL: "https://simdak.my.id/",
+      } as NodeJS.ProcessEnv),
+    ).toBe("https://simdak.my.id");
+  });
+
+  it("menolak permintaan logout lintas situs (cross-site) pada POST /api/auth/signout", async () => {
+    const crossSiteReq = new Request("http://localhost:3000/api/auth/signout", {
+      method: "POST",
+      headers: {
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Dest": "empty",
+      },
+    });
+    const res = await signoutPost(crossSiteReq);
+    expect(res.status).toBe(403);
   });
 });
