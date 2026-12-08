@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useId, useState } from "react";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { NoteDialog } from "@/features/documents/components/NoteDialog";
 import { PreviewDialog } from "@/features/documents/components/PreviewDialog";
 import { UploadDialog } from "@/features/documents/components/UploadDialog";
@@ -62,7 +63,6 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   const [copiedDocId, setCopiedDocId] = useState(false);
   const { message: successBanner, showStatus: showSuccessBanner } = useTransientStatus();
 
-  const adminDialogRef = useRef<HTMLDialogElement>(null);
   const adminTitleId = useId();
   const adminReasonId = useId();
   const [adminAction, setAdminAction] = useState<AdminActionKind | null>(null);
@@ -70,32 +70,11 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const dialog = adminDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (adminAction && !dialog.open) {
-      dialog.showModal();
-    } else if (!adminAction && dialog.open) {
-      dialog.close();
-    }
-  }, [adminAction]);
-
-  useEffect(() => {
-    const dialog = adminDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setAdminAction(null);
-      setAdminReason("");
-      setAdminError(null);
-      setAdminSubmitting(false);
-    };
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
+  const closeAdminDialog = useCallback(() => {
+    setAdminAction(null);
+    setAdminReason("");
+    setAdminError(null);
+    setAdminSubmitting(false);
   }, []);
 
   const { doc, prodi, kriteria, subkriteria, versions, notes, verifications = [] } = detail;
@@ -160,7 +139,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         }
         setDetail(data.detail);
         router.refresh();
-        adminDialogRef.current?.close();
+        closeAdminDialog();
         showSuccessBanner("Status verifikasi berhasil diatur ulang.");
         return;
       }
@@ -181,7 +160,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
       }
 
       const listHref = `/dokumen?prodiId=${encodeURIComponent(doc.prodiId)}`;
-      adminDialogRef.current?.close();
+      closeAdminDialog();
       if (mode === "document") {
         router.push(listHref);
         router.refresh();
@@ -743,12 +722,16 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         </div>
       </section>
 
-      <dialog
-        ref={adminDialogRef}
-        aria-labelledby={adminTitleId}
-        data-testid="admin-confirm-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(adminAction)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeAdminDialog();
+          }
+        }}
+        ariaLabelledBy={adminTitleId}
+        testId="admin-confirm-dialog"
+        maxWidthClassName="max-w-md"
       >
         {adminAction ? (
           <form
@@ -781,9 +764,9 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
               </div>
               <button
                 type="button"
-                onClick={() => adminDialogRef.current?.close()}
+                onClick={closeAdminDialog}
                 aria-label={STRINGS_ID.a11y.closeDialog}
-                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -817,7 +800,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
             <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3">
               <button
                 type="button"
-                onClick={() => adminDialogRef.current?.close()}
+                onClick={closeAdminDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)]"
               >
                 {STRINGS_ID.documentDetail.confirmCancel}
@@ -833,7 +816,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       <UploadDialog
         open={uploadOpen}

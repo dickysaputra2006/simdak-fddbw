@@ -2,8 +2,9 @@
 
 import { Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useId, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { ROLES, type Prodi, type Role, type UserProfile } from "@/lib/domain/types";
@@ -38,8 +39,6 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
-  const formDialogRef = useRef<HTMLDialogElement>(null);
-  const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const formTitleId = useId();
   const deleteTitleId = useId();
   const formIdPrefix = useId();
@@ -50,58 +49,16 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
     [prodiList],
   );
 
-  useEffect(() => {
-    const dialog = formDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (formState && !dialog.open) {
-      dialog.showModal();
-    } else if (!formState && dialog.open) {
-      dialog.close();
-    }
-  }, [formState]);
-
-  useEffect(() => {
-    const dialog = formDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setFormState(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeFormDialog = useCallback(() => {
+    setFormState(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (deleteTarget && !dialog.open) {
-      dialog.showModal();
-    } else if (!deleteTarget && dialog.open) {
-      dialog.close();
-    }
-  }, [deleteTarget]);
-
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setDeleteTarget(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeDeleteDialog = useCallback(() => {
+    setDeleteTarget(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
   const filteredUsers = useMemo(() => {
@@ -203,7 +160,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
         ok: true,
         text: isCreate ? "Akun baru berhasil dibuat." : "Data akun berhasil diperbarui.",
       });
-      formDialogRef.current?.close();
+      closeFormDialog();
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -235,7 +192,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
         setUsers(data.users);
       }
       setFeedback({ ok: true, text: `Akun ${deleteTarget.nama} telah dihapus.` });
-      deleteDialogRef.current?.close();
+      closeDeleteDialog();
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -423,12 +380,16 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
       </CardContent>
 
       {/* Dialog Tambah / Ubah Akun */}
-      <dialog
-        ref={formDialogRef}
-        aria-labelledby={formTitleId}
-        data-testid="user-form-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-10 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(formState)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeFormDialog();
+          }
+        }}
+        ariaLabelledBy={formTitleId}
+        testId="user-form-dialog"
+        maxWidthClassName="max-w-md"
       >
         {formState ? (
           <form noValidate onSubmit={(e) => void handleSubmitForm(e)} className="flex flex-col">
@@ -438,9 +399,9 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
               </h2>
               <button
                 type="button"
-                onClick={() => formDialogRef.current?.close()}
+                onClick={closeFormDialog}
                 aria-label={STRINGS_ID.a11y.closeDialog}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -577,7 +538,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
             <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3">
               <button
                 type="button"
-                onClick={() => formDialogRef.current?.close()}
+                onClick={closeFormDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
               >
                 {labels.cancelButton}
@@ -593,15 +554,19 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       {/* Dialog Konfirmasi Hapus Akun */}
-      <dialog
-        ref={deleteDialogRef}
-        aria-labelledby={deleteTitleId}
-        data-testid="user-delete-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeDeleteDialog();
+          }
+        }}
+        ariaLabelledBy={deleteTitleId}
+        testId="user-delete-dialog"
+        maxWidthClassName="max-w-md"
       >
         {deleteTarget ? (
           <form onSubmit={(e) => void handleConfirmDelete(e)} className="flex flex-col">
@@ -622,7 +587,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
             <div className="flex items-center justify-end gap-2 px-5 py-4">
               <button
                 type="button"
-                onClick={() => deleteDialogRef.current?.close()}
+                onClick={closeDeleteDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
               >
                 {labels.cancelButton}
@@ -638,7 +603,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
     </Card>
   );
 }

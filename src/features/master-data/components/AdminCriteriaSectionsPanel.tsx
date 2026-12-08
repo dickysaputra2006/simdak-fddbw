@@ -2,8 +2,9 @@
 
 import { FolderTree, Layers, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useCallback, useId, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
 import type { ManagedCriterion } from "@/features/master-data/master-store";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
@@ -60,93 +61,27 @@ export function AdminCriteriaSectionsPanel({
   const [panelError, setPanelError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const critDialogRef = useRef<HTMLDialogElement>(null);
-  const secDialogRef = useRef<HTMLDialogElement>(null);
-  const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const formIdPrefix = useId();
   const critTitleId = useId();
   const secTitleId = useId();
   const deleteTitleId = useId();
 
-  useEffect(() => {
-    const dialog = critDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (critForm && !dialog.open) {
-      dialog.showModal();
-    } else if (!critForm && dialog.open) {
-      dialog.close();
-    }
-  }, [critForm]);
-
-  useEffect(() => {
-    const dialog = critDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setCritForm(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeCritDialog = useCallback(() => {
+    setCritForm(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
-  useEffect(() => {
-    const dialog = secDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (secForm && !dialog.open) {
-      dialog.showModal();
-    } else if (!secForm && dialog.open) {
-      dialog.close();
-    }
-  }, [secForm]);
-
-  useEffect(() => {
-    const dialog = secDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setSecForm(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeSecDialog = useCallback(() => {
+    setSecForm(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (deleteTarget && !dialog.open) {
-      dialog.showModal();
-    } else if (!deleteTarget && dialog.open) {
-      dialog.close();
-    }
-  }, [deleteTarget]);
-
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setDeleteTarget(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeDeleteDialog = useCallback(() => {
+    setDeleteTarget(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
   const fetchSectionsForProdi = async (prodiId: string) => {
@@ -230,7 +165,7 @@ export function AdminCriteriaSectionsPanel({
           ? `Kriteria ${critForm.kriteriaId} berhasil ditambahkan.`
           : `Kriteria ${critForm.kriteriaId} berhasil diperbarui.`,
       );
-      critDialogRef.current?.close();
+      closeCritDialog();
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -293,7 +228,7 @@ export function AdminCriteriaSectionsPanel({
         setSections(data.sections);
       }
       setFeedback(`Bagian ${secForm.subkriteriaId} untuk ${secForm.prodiId} berhasil disimpan.`);
-      secDialogRef.current?.close();
+      closeSecDialog();
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -391,7 +326,7 @@ export function AdminCriteriaSectionsPanel({
           `Bagian ${deleteTarget.item.subkriteriaId} dinonaktifkan dari ${deleteTarget.item.prodiId}.`,
         );
       }
-      deleteDialogRef.current?.close();
+      closeDeleteDialog();
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -777,12 +712,16 @@ export function AdminCriteriaSectionsPanel({
       </CardContent>
 
       {/* Dialog Kriteria */}
-      <dialog
-        ref={critDialogRef}
-        aria-labelledby={critTitleId}
-        data-testid="criterion-form-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(critForm)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeCritDialog();
+          }
+        }}
+        ariaLabelledBy={critTitleId}
+        testId="criterion-form-dialog"
+        maxWidthClassName="max-w-md"
       >
         {critForm ? (
           <form noValidate onSubmit={(e) => void handleSaveCriterion(e)} className="flex flex-col">
@@ -794,9 +733,9 @@ export function AdminCriteriaSectionsPanel({
               </h2>
               <button
                 type="button"
-                onClick={() => critDialogRef.current?.close()}
+                onClick={closeCritDialog}
                 aria-label={STRINGS_ID.a11y.closeDialog}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--text-muted)]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--text-muted)] sm:min-h-9 sm:min-w-9"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -862,7 +801,7 @@ export function AdminCriteriaSectionsPanel({
             <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3">
               <button
                 type="button"
-                onClick={() => critDialogRef.current?.close()}
+                onClick={closeCritDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-xs font-semibold"
               >
                 {labels.cancelBtn}
@@ -878,15 +817,19 @@ export function AdminCriteriaSectionsPanel({
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       {/* Dialog Bagian Prodi */}
-      <dialog
-        ref={secDialogRef}
-        aria-labelledby={secTitleId}
-        data-testid="section-form-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(secForm)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeSecDialog();
+          }
+        }}
+        ariaLabelledBy={secTitleId}
+        testId="section-form-dialog"
+        maxWidthClassName="max-w-md"
       >
         {secForm ? (
           <form noValidate onSubmit={(e) => void handleSaveSection(e)} className="flex flex-col">
@@ -896,9 +839,9 @@ export function AdminCriteriaSectionsPanel({
               </h2>
               <button
                 type="button"
-                onClick={() => secDialogRef.current?.close()}
+                onClick={closeSecDialog}
                 aria-label={STRINGS_ID.a11y.closeDialog}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--text-muted)]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--text-muted)] sm:min-h-9 sm:min-w-9"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -983,7 +926,7 @@ export function AdminCriteriaSectionsPanel({
             <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3">
               <button
                 type="button"
-                onClick={() => secDialogRef.current?.close()}
+                onClick={closeSecDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-xs font-semibold"
               >
                 {labels.cancelBtn}
@@ -999,15 +942,19 @@ export function AdminCriteriaSectionsPanel({
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       {/* Dialog Konfirmasi Hapus */}
-      <dialog
-        ref={deleteDialogRef}
-        aria-labelledby={deleteTitleId}
-        data-testid="master-delete-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeDeleteDialog();
+          }
+        }}
+        ariaLabelledBy={deleteTitleId}
+        testId="master-delete-dialog"
+        maxWidthClassName="max-w-md"
       >
         {deleteTarget ? (
           <form onSubmit={(e) => void handleConfirmDelete(e)} className="flex flex-col">
@@ -1035,7 +982,7 @@ export function AdminCriteriaSectionsPanel({
             <div className="flex items-center justify-end gap-2 px-5 py-4">
               <button
                 type="button"
-                onClick={() => deleteDialogRef.current?.close()}
+                onClick={closeDeleteDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-xs font-semibold"
               >
                 {labels.cancelBtn}
@@ -1051,7 +998,7 @@ export function AdminCriteriaSectionsPanel({
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
     </Card>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -14,6 +15,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, FileText, FolderKanban, Search, X } from "lucide-react";
 import { SIDEBAR_ICON_MAP } from "@/components/layout/Sidebar";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { getSidebarMenuItems, getSidebarMenuLabel } from "@/lib/domain/navigation";
 import type { DocStatus, UserProfile } from "@/lib/domain/types";
@@ -49,7 +51,6 @@ export interface CommandPaletteProps {
 export function CommandPalette({ open, onOpenChange, user, activeProdiId }: CommandPaletteProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const inputId = useId();
@@ -87,67 +88,15 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
   }, [onOpenChange]);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-
-    if (open && !dialog.open) {
-      dialog.showModal();
+    if (open) {
       inputRef.current?.focus();
-    } else if (!open && dialog.open) {
-      dialog.close();
     }
   }, [open]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setQuery("");
-      setActiveIndex(-1);
-      onOpenChange(false);
-    };
-
-    dialog.addEventListener("close", handleClose);
-
-    let cleanupPointer: (() => void) | undefined;
-    if (!("closedBy" in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (event: PointerEvent) => {
-        const rect = dialog.getBoundingClientRect();
-        return (
-          event.clientX < rect.left ||
-          event.clientX > rect.right ||
-          event.clientY < rect.top ||
-          event.clientY > rect.bottom
-        );
-      };
-      const onPointerDown = (event: PointerEvent) => {
-        pressedOutside = isOutside(event);
-      };
-      const onPointerUp = (event: PointerEvent) => {
-        if (pressedOutside && isOutside(event)) {
-          dialog.close();
-        }
-      };
-      dialog.addEventListener("pointerdown", onPointerDown);
-      dialog.addEventListener("pointerup", onPointerUp);
-      cleanupPointer = () => {
-        dialog.removeEventListener("pointerdown", onPointerDown);
-        dialog.removeEventListener("pointerup", onPointerUp);
-      };
-    }
-
-    return () => {
-      dialog.removeEventListener("close", handleClose);
-      cleanupPointer?.();
-    };
-  }, [onOpenChange]);
+  const resetPalette = useCallback(() => {
+    setQuery("");
+    setActiveIndex(-1);
+  }, []);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -242,7 +191,7 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
     activeIndex >= 0 && activeIndex < selectableItems.length ? activeIndex : -1;
 
   const handleSelect = (href: string) => {
-    dialogRef.current?.close();
+    onOpenChange(false);
     router.push(href);
   };
 
@@ -266,20 +215,20 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      data-ready={hydrated ? "true" : undefined}
-      {...({ closedby: "any" } as Record<string, string>)}
-      className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl open:flex open:flex-col sm:mt-24"
+    <NativeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onAfterClose={resetPalette}
+      ariaLabelledBy={titleId}
+      classNameOverride="mx-auto mt-16 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl open:flex open:flex-col sm:mt-24"
     >
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+      <div data-ready={hydrated ? "true" : undefined} className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <h2 id={titleId} className="text-sm font-semibold text-[var(--text)]">
           {STRINGS_ID.commandPalette.title}
         </h2>
         <button
           type="button"
-          onClick={() => dialogRef.current?.close()}
+          onClick={() => onOpenChange(false)}
           aria-label={STRINGS_ID.a11y.closeDialog}
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] sm:min-h-8 sm:min-w-8"
         >
@@ -463,6 +412,6 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
           </div>
         </>
       ) : null}
-    </dialog>
+    </NativeDialog>
   );
 }

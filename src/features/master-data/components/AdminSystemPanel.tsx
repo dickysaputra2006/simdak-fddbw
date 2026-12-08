@@ -12,8 +12,9 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useCallback, useId, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Prodi } from "@/lib/domain/types";
@@ -47,92 +48,22 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
   const [submitting, setSubmitting] = useState(false);
   const { message: prodiSuccessBanner, showStatus: showProdiSuccess } = useTransientStatus();
 
-  const formDialogRef = useRef<HTMLDialogElement>(null);
-  const deleteDialogRef = useRef<HTMLDialogElement>(null);
-  const deactivateDialogRef = useRef<HTMLDialogElement>(null);
   const formIdPrefix = useId();
   const formTitleId = useId();
   const deleteTitleId = useId();
   const deactivateTitleId = useId();
   const prodiLabels = STRINGS_ID.pengaturanPage.prodiCrud;
 
-  useEffect(() => {
-    const dialog = formDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (prodiForm && !dialog.open) {
-      dialog.showModal();
-    } else if (!prodiForm && dialog.open) {
-      dialog.close();
-    }
-  }, [prodiForm]);
-
-  useEffect(() => {
-    const dialog = formDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setProdiForm(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeFormDialog = useCallback(() => {
+    setProdiForm(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (deleteTarget && !dialog.open) {
-      dialog.showModal();
-    } else if (!deleteTarget && dialog.open) {
-      dialog.close();
-    }
-  }, [deleteTarget]);
-
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setDeleteTarget(null);
-      setDialogError(null);
-      setSubmitting(false);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
-  }, []);
-
-  useEffect(() => {
-    const dialog = deactivateDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (deactivateTarget && !dialog.open) {
-      dialog.showModal();
-    } else if (!deactivateTarget && dialog.open) {
-      dialog.close();
-    }
-  }, [deactivateTarget]);
-
-  useEffect(() => {
-    const dialog = deactivateDialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const onClose = () => {
-      dialog.returnValue = "";
-      setDeactivateTarget(null);
-    };
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+  const closeDeleteDialog = useCallback(() => {
+    setDeleteTarget(null);
+    setDialogError(null);
+    setSubmitting(false);
   }, []);
 
   const handleToggleProdi = async (prodi: Prodi) => {
@@ -218,7 +149,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
       }
-      formDialogRef.current?.close();
+      closeFormDialog();
       showProdiSuccess(
         isCreate
           ? "Program Studi baru berhasil ditambahkan."
@@ -255,7 +186,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
       }
-      deleteDialogRef.current?.close();
+      closeDeleteDialog();
       showProdiSuccess(`Program Studi ${deletedName} berhasil diproses.`);
       router.refresh();
     } catch (err) {
@@ -489,12 +420,16 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
       </Card>
 
       {/* Dialog Tambah / Ubah Program Studi */}
-      <dialog
-        ref={formDialogRef}
-        aria-labelledby={formTitleId}
-        data-testid="prodi-form-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(prodiForm)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeFormDialog();
+          }
+        }}
+        ariaLabelledBy={formTitleId}
+        testId="prodi-form-dialog"
+        maxWidthClassName="max-w-md"
       >
         {prodiForm ? (
           <form noValidate onSubmit={(e) => void handleSaveProdi(e)} className="flex flex-col">
@@ -506,9 +441,9 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
               </h2>
               <button
                 type="button"
-                onClick={() => formDialogRef.current?.close()}
+                onClick={closeFormDialog}
                 aria-label={STRINGS_ID.a11y.closeDialog}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -584,7 +519,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3">
               <button
                 type="button"
-                onClick={() => formDialogRef.current?.close()}
+                onClick={closeFormDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
               >
                 {prodiLabels.cancelButton}
@@ -600,15 +535,19 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       {/* Dialog Konfirmasi Hapus Prodi */}
-      <dialog
-        ref={deleteDialogRef}
-        aria-labelledby={deleteTitleId}
-        data-testid="prodi-delete-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            closeDeleteDialog();
+          }
+        }}
+        ariaLabelledBy={deleteTitleId}
+        testId="prodi-delete-dialog"
+        maxWidthClassName="max-w-md"
       >
         {deleteTarget ? (
           <form onSubmit={(e) => void handleDeleteProdi(e)} className="flex flex-col">
@@ -631,7 +570,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             <div className="flex items-center justify-end gap-2 px-5 py-4">
               <button
                 type="button"
-                onClick={() => deleteDialogRef.current?.close()}
+                onClick={closeDeleteDialog}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
               >
                 {prodiLabels.cancelButton}
@@ -647,15 +586,19 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             </div>
           </form>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       {/* Dialog Konfirmasi Nonaktifkan Prodi */}
-      <dialog
-        ref={deactivateDialogRef}
-        aria-labelledby={deactivateTitleId}
-        data-testid="prodi-deactivate-dialog"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      <NativeDialog
+        open={Boolean(deactivateTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            setDeactivateTarget(null);
+          }
+        }}
+        ariaLabelledBy={deactivateTitleId}
+        testId="prodi-deactivate-dialog"
+        maxWidthClassName="max-w-md"
       >
         {deactivateTarget ? (
           <div className="flex flex-col">
@@ -671,7 +614,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             <div className="flex items-center justify-end gap-2 px-5 py-4">
               <button
                 type="button"
-                onClick={() => deactivateDialogRef.current?.close()}
+                onClick={() => setDeactivateTarget(null)}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
               >
                 {prodiLabels.cancelButton}
@@ -682,7 +625,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                 data-testid="prodi-deactivate-confirm-submit"
                 onClick={() => {
                   const target = deactivateTarget;
-                  deactivateDialogRef.current?.close();
+                  setDeactivateTarget(null);
                   void handleToggleProdi(target);
                 }}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--status-revision-dot)] px-4 text-xs font-bold text-white"
@@ -692,7 +635,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             </div>
           </div>
         ) : null}
-      </dialog>
+      </NativeDialog>
 
       {/* Panel 2: Cadangan & Pemulihan Spreadsheet (10 Tab) */}
       <Card data-testid="backup-recovery-card">

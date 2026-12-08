@@ -2,7 +2,8 @@
 
 import { CloudUpload, FileUp, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useCallback, useId, useState } from "react";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { validateUploadedFileInput } from "@/features/documents/state-machine";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
@@ -20,7 +21,6 @@ export interface UploadDialogProps {
 export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDialogProps) {
   const router = useRouter();
   const { refreshNotifications } = useRole();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const fileInputId = useId();
   const fileNameId = useId();
@@ -42,38 +42,16 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
   const fileName = customFileName ?? (selectedFile ? selectedFile.name : "");
   const description = customDescription ?? defaultDescription;
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setSelectedFile(null);
-      setCustomFileName(null);
-      setFileSize(0);
-      setMimeType("application/pdf");
-      setCustomDescription(null);
-      setReplyNote("");
-      setErrorMessage(null);
-      setSubmitting(false);
-      onOpenChange(false);
-    };
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, [onOpenChange]);
+  const resetForm = useCallback(() => {
+    setSelectedFile(null);
+    setCustomFileName(null);
+    setFileSize(0);
+    setMimeType("application/pdf");
+    setCustomDescription(null);
+    setReplyNote("");
+    setErrorMessage(null);
+    setSubmitting(false);
+  }, []);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0];
@@ -166,7 +144,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
       await refreshNotifications();
       router.refresh();
       onUploaded?.(data.detail);
-      dialogRef.current?.close();
+      onOpenChange(false);
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
@@ -181,12 +159,12 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
   const isRevision = doc?.status === "PERLU_REVISI";
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      data-testid="upload-dialog"
-      {...({ closedby: "any" } as Record<string, string>)}
-      className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+    <NativeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onAfterClose={resetForm}
+      ariaLabelledBy={titleId}
+      testId="upload-dialog"
     >
       {open && doc ? (
         <form
@@ -215,9 +193,9 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
 
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               aria-label={STRINGS_ID.a11y.closeDialog}
-              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -353,7 +331,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3.5">
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
             >
               {STRINGS_ID.uploadDialog.cancelButton}
@@ -371,6 +349,6 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
           </div>
         </form>
       ) : null}
-    </dialog>
+    </NativeDialog>
   );
 }

@@ -2,7 +2,8 @@
 
 import { FilePlus2, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useId, useMemo, useState } from "react";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Doc, Kriteria, Subkriteria } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -27,7 +28,6 @@ export function CreateDocumentDialog({
   onCreated,
 }: CreateDocumentDialogProps) {
   const router = useRouter();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const critId = useId();
   const subId = useId();
@@ -58,34 +58,12 @@ export function CreateDocumentDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setNamaDokumen("");
-      setDeskripsi("");
-      setErrorMessage(null);
-      setSubmitting(false);
-      onOpenChange(false);
-    };
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, [onOpenChange]);
+  const resetForm = useCallback(() => {
+    setNamaDokumen("");
+    setDeskripsi("");
+    setErrorMessage(null);
+    setSubmitting(false);
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -122,7 +100,7 @@ export function CreateDocumentDialog({
 
       onCreated?.(data.doc);
       router.refresh();
-      dialogRef.current?.close();
+      onOpenChange(false);
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
@@ -134,12 +112,12 @@ export function CreateDocumentDialog({
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      data-testid="create-document-dialog"
-      {...({ closedby: "any" } as Record<string, string>)}
-      className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+    <NativeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onAfterClose={resetForm}
+      ariaLabelledBy={titleId}
+      testId="create-document-dialog"
     >
       {open ? (
         <form
@@ -165,9 +143,9 @@ export function CreateDocumentDialog({
 
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               aria-label={STRINGS_ID.a11y.closeDialog}
-              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -283,7 +261,7 @@ export function CreateDocumentDialog({
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3.5">
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
             >
               {STRINGS_ID.createDocumentDialog.cancelButton}
@@ -301,6 +279,6 @@ export function CreateDocumentDialog({
           </div>
         </form>
       ) : null}
-    </dialog>
+    </NativeDialog>
   );
 }

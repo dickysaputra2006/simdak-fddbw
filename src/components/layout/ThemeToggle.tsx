@@ -156,7 +156,7 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
         aria-label={STRINGS_ID.theme.lightLabel}
         aria-pressed={!isDark}
         onClick={() => setThemePreference("light")}
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors sm:h-7 sm:w-7 ${
+        className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors sm:h-7 sm:w-7 ${
           !isDark
             ? "bg-[var(--brand-900)] text-white shadow-xs"
             : "text-[var(--text-muted)] hover:text-[var(--text)]"
@@ -169,7 +169,7 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
         aria-label={STRINGS_ID.theme.darkLabel}
         aria-pressed={isDark}
         onClick={() => setThemePreference("dark")}
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors sm:h-7 sm:w-7 ${
+        className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors sm:h-7 sm:w-7 ${
           isDark
             ? "bg-[var(--accent-500)] text-[var(--accent-on-gold)] shadow-xs"
             : "text-[var(--text-muted)] hover:text-[var(--text)]"

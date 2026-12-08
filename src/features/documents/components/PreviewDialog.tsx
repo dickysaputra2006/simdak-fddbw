@@ -1,7 +1,8 @@
 "use client";
 
 import { Download, ExternalLink, Eye, FileText, ShieldCheck, TriangleAlert, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { SkeletonBlock } from "@/components/ui/StateViews";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -45,7 +46,6 @@ function getAndroidOrNativeSnapshot(): boolean {
 }
 
 export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: PreviewDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const requestKey = docId ? `${docId}::${versionNumber ?? "latest"}` : null;
 
@@ -65,31 +65,9 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
   const payload = result?.requestKey === requestKey ? result.payload : null;
   const errorMessage = result?.requestKey === requestKey ? result.errorMessage : null;
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setResult(null);
-      onOpenChange(false);
-    };
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, [onOpenChange]);
+  const resetPreview = useCallback(() => {
+    setResult(null);
+  }, []);
 
   useEffect(() => {
     if (!open || !docId || !requestKey) {
@@ -138,12 +116,13 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
   }, [open, docId, versionNumber, requestKey]);
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      data-testid="preview-dialog"
-      {...({ closedby: "any" } as Record<string, string>)}
-      className="mx-auto mt-8 w-[calc(100%-2rem)] max-w-3xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+    <NativeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onAfterClose={resetPreview}
+      ariaLabelledBy={titleId}
+      testId="preview-dialog"
+      maxWidthClassName="max-w-3xl"
     >
       {open ? (
         <div className="flex flex-col">
@@ -164,9 +143,9 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
 
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               aria-label={STRINGS_ID.a11y.closeDialog}
-              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -300,7 +279,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
             ) : null}
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--brand-700)] px-4 py-2 text-xs font-bold text-white hover:bg-[var(--brand-800)]"
             >
               {STRINGS_ID.previewDialog.closeButton}
@@ -308,6 +287,6 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
           </div>
         </div>
       ) : null}
-    </dialog>
+    </NativeDialog>
   );
 }

@@ -573,7 +573,7 @@ export function DocumentTable({
                             type="button"
                             onClick={() => setUploadTargetDoc(doc)}
                             data-testid={`quick-upload-${doc.docId}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-700)]"
+                            className="inline-flex min-h-10 items-center gap-1 rounded-md bg-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-700)] sm:min-h-8"
                           >
                             <Upload className="h-3 w-3" aria-hidden="true" />
                             <span>{STRINGS_ID.documentTable.actionUploadInitial}</span>
@@ -584,7 +584,7 @@ export function DocumentTable({
                             type="button"
                             onClick={() => setUploadTargetDoc(doc)}
                             data-testid={`quick-upload-${doc.docId}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-[var(--brand-fg)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-fg)] transition-colors hover:bg-[var(--brand-100)]"
+                            className="inline-flex min-h-10 items-center gap-1 rounded-md border border-[var(--brand-fg)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-fg)] transition-colors hover:bg-[var(--brand-100)] sm:min-h-8"
                           >
                             <Upload className="h-3 w-3" aria-hidden="true" />
                             <span>{STRINGS_ID.documentTable.actionUploadRevision}</span>
@@ -596,7 +596,7 @@ export function DocumentTable({
                             disabled={hasSideVotedOnRow}
                             onClick={() => setVerifyTargetDoc(doc)}
                             data-testid={`quick-verify-${doc.docId}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-700)] disabled:cursor-not-allowed disabled:border disabled:border-[var(--border)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
+                            className="inline-flex min-h-10 items-center gap-1 rounded-md bg-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-700)] disabled:cursor-not-allowed disabled:border disabled:border-[var(--border)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)] sm:min-h-8"
                           >
                             <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                             <span>
@@ -609,7 +609,7 @@ export function DocumentTable({
                         <Link
                           href={`/dokumen/${doc.docId}`}
                           data-testid={`detail-link-${doc.docId}`}
-                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+                          className="inline-flex min-h-10 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] sm:min-h-8"
                         >
                           <Eye className="h-3 w-3" aria-hidden="true" />
                           <span>{STRINGS_ID.documentTable.actionDetail}</span>

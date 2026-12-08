@@ -3,7 +3,8 @@
 import { Check, LogOut, Shield, UserCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { DEMO_USERS, getUserInitials } from "@/lib/domain/demo-users";
 import { ROLES, type Role } from "@/lib/domain/types";
@@ -39,39 +40,12 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
     markAllNotificationsRead,
   } = useRole();
   const router = useRouter();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [signingOut, setSigningOut] = useState(false);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = "";
-      onOpenChange(false);
-    };
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, [onOpenChange]);
-
   const handleSelectRole = async (role: Role) => {
     await switchRole(role);
-    dialogRef.current?.close();
+    onOpenChange(false);
   };
 
   const handleSignOut = async () => {
@@ -81,7 +55,7 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
     setSigningOut(true);
     try {
       await fetch("/api/auth/signout", { method: "POST" });
-      dialogRef.current?.close();
+      onOpenChange(false);
       router.push("/login");
       router.refresh();
     } finally {
@@ -90,12 +64,11 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      data-testid="role-switcher-dialog"
-      {...({ closedby: "any" } as Record<string, string>)}
-      className="mx-auto mt-14 w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+    <NativeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      ariaLabelledBy={titleId}
+      testId="role-switcher-dialog"
     >
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
@@ -119,9 +92,9 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
 
           <button
             type="button"
-            onClick={() => dialogRef.current?.close()}
+            onClick={() => onOpenChange(false)}
             aria-label={STRINGS_ID.a11y.closeDialog}
-            className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] sm:min-h-9 sm:min-w-9"
           >
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
@@ -233,7 +206,7 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
                   <li key={notif.notifId} className="py-2 text-xs">
                     <Link
                       href={`/dokumen/${notif.docId}`}
-                      onClick={() => dialogRef.current?.close()}
+                      onClick={() => onOpenChange(false)}
                       className="block hover:underline"
                     >
                       <p
@@ -273,6 +246,6 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
           </button>
         </div>
       </div>
-    </dialog>
+    </NativeDialog>
   );
 }

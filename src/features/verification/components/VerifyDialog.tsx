@@ -2,7 +2,8 @@
 
 import { CircleCheck, RotateCcw, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useCallback, useId, useState } from "react";
+import { NativeDialog } from "@/components/ui/NativeDialog";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Doc, DocDetail, StatusAction } from "@/lib/domain/types";
@@ -33,7 +34,6 @@ export function VerifyDialog({
     verificationSide === "LPM"
       ? STRINGS_ID.documentDetail.sideLpmLabel
       : STRINGS_ID.documentDetail.sidePimpinanLabel;
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const noteInputId = useId();
   const errorId = useId();
@@ -46,34 +46,12 @@ export function VerifyDialog({
   const activeAction = actionOverride ?? action;
   const isNoteRequired = activeAction === "REQUEST_REVISION" || activeAction === "REVOKE_APPROVAL";
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setActionOverride(null);
-      setNote("");
-      setErrorMessage(null);
-      setSubmitting(false);
-      onOpenChange(false);
-    };
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, [onOpenChange]);
+  const resetForm = useCallback(() => {
+    setActionOverride(null);
+    setNote("");
+    setErrorMessage(null);
+    setSubmitting(false);
+  }, []);
 
   const handleNoteBlur = () => {
     if (isNoteRequired && note.trim().length === 0) {
@@ -118,7 +96,7 @@ export function VerifyDialog({
       await refreshNotifications();
       router.refresh();
       onVerified?.(data.detail);
-      dialogRef.current?.close();
+      onOpenChange(false);
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
@@ -151,12 +129,12 @@ export function VerifyDialog({
         : STRINGS_ID.verifyDialog.confirmRevokeButton;
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      data-testid="verify-dialog"
-      {...({ closedby: "any" } as Record<string, string>)}
-      className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+    <NativeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onAfterClose={resetForm}
+      ariaLabelledBy={titleId}
+      testId="verify-dialog"
     >
       {open && doc ? (
         <form
@@ -192,9 +170,9 @@ export function VerifyDialog({
 
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               aria-label={STRINGS_ID.a11y.closeDialog}
-              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -314,7 +292,7 @@ export function VerifyDialog({
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3.5">
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
               className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
             >
               {STRINGS_ID.verifyDialog.cancelButton}
@@ -334,6 +312,6 @@ export function VerifyDialog({
           </div>
         </form>
       ) : null}
-    </dialog>
+    </NativeDialog>
   );
 }
