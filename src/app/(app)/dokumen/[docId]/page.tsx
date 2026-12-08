@@ -52,11 +52,17 @@ export default async function DokumenDetailPage({ params }: DocDetailPageProps) 
           })),
         };
 
+  const backHref = `/dokumen?prodiId=${encodeURIComponent(detail.doc.prodiId)}`;
+  const backLabel =
+    user.role === "OPERATOR_PRODI"
+      ? STRINGS_ID.sidebarMenu.dokumenSaya
+      : STRINGS_ID.prodiTabs.dokumen;
+
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-5xl 2xl:max-w-6xl flex-col gap-4">
       <Breadcrumb
         items={[
-          { label: STRINGS_ID.sidebarMenu.dokumenSaya, href: "/dokumen" },
+          { label: backLabel, href: backHref },
           { label: detail.doc.docId },
         ]}
       />

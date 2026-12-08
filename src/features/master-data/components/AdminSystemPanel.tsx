@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Prodi } from "@/lib/domain/types";
+import { useTransientStatus } from "@/lib/hooks/useTransientStatus";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface AdminSystemPanelProps {
@@ -42,6 +43,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
   const [deleteTarget, setDeleteTarget] = useState<Prodi | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { message: prodiSuccessBanner, showStatus: showProdiSuccess } = useTransientStatus();
 
   const formDialogRef = useRef<HTMLDialogElement>(null);
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
@@ -116,6 +118,9 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
       }
+      showProdiSuccess(
+        `Program Studi ${prodi.nama} berhasil ${prodi.aktif ? "dinonaktifkan" : "diaktifkan"}.`,
+      );
       router.refresh();
     } catch {
       // Sesi 401 ditangani otomatis oleh apiFetchJson
@@ -160,6 +165,11 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
         setProdiList(data.prodiList);
       }
       formDialogRef.current?.close();
+      showProdiSuccess(
+        isCreate
+          ? "Program Studi baru berhasil ditambahkan."
+          : "Data Program Studi berhasil diperbarui.",
+      );
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -187,10 +197,12 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
           fallbackError: "Gagal menghapus Program Studi.",
         },
       );
+      const deletedName = deleteTarget.nama;
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
       }
       deleteDialogRef.current?.close();
+      showProdiSuccess(`Program Studi ${deletedName} berhasil diproses.`);
       router.refresh();
     } catch (err) {
       setDialogError(
@@ -269,6 +281,17 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
           </button>
         </CardHeader>
         <CardContent>
+          {prodiSuccessBanner ? (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="prodi-success-banner"
+              className="mb-3 flex items-center gap-2 rounded-xl border border-[var(--status-approved-dot)]/35 bg-[var(--status-approved-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--status-approved-fg)]"
+            >
+              <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>{prodiSuccessBanner}</span>
+            </div>
+          ) : null}
           <StickyTableContainer className="border-0 sm:border">
             <table
               className="w-full border-collapse text-left text-xs"

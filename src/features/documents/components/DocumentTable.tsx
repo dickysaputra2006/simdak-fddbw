@@ -25,6 +25,7 @@ import {
   type VerificationVote,
 } from "@/lib/domain/types";
 import { formatDateTimeWib } from "@/lib/format";
+import { useTransientStatus } from "@/lib/hooks/useTransientStatus";
 import { STRINGS_ID } from "@/lib/strings.id";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { EmptyState } from "@/components/ui/StateViews";
@@ -117,6 +118,7 @@ export function DocumentTable({
   const [createOpen, setCreateOpen] = useState(false);
   const [uploadTargetDoc, setUploadTargetDoc] = useState<Doc | null>(null);
   const [verifyTargetDoc, setVerifyTargetDoc] = useState<Doc | null>(null);
+  const { message: successBanner, showStatus: showSuccessBanner } = useTransientStatus();
 
   const canCreateDoc =
     canPerform(user, "UPLOAD_INITIAL_DOCUMENT", { prodiId, docStatus: "BELUM_DIUNGGAH" }) ||
@@ -266,6 +268,18 @@ export function DocumentTable({
             ) : null}
           </div>
         </div>
+
+        {successBanner ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="table-success-banner"
+            className="mb-3 flex items-center gap-2 rounded-xl border border-[var(--status-approved-dot)]/35 bg-[var(--status-approved-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--status-approved-fg)]"
+          >
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>{successBanner}</span>
+          </div>
+        ) : null}
 
         <search aria-label={STRINGS_ID.documentTable.searchLabel}>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
@@ -673,6 +687,7 @@ export function DocumentTable({
               [updatedDetail.doc.docId]: updatedDetail.doc,
             }));
             setUploadTargetDoc(null);
+            showSuccessBanner(`Berkas untuk ${updatedDetail.doc.docId} berhasil diunggah.`);
             router.refresh();
           }}
         />
@@ -698,6 +713,7 @@ export function DocumentTable({
               [updatedDetail.doc.docId]: updatedDetail.verifications ?? [],
             }));
             setVerifyTargetDoc(null);
+            showSuccessBanner(`Verifikasi untuk ${updatedDetail.doc.docId} berhasil disimpan.`);
             router.refresh();
           }}
         />
@@ -714,6 +730,7 @@ export function DocumentTable({
           initialCriterionId={selectedCriterion}
           onCreated={(newDoc) => {
             setCreatedDocs((prev) => [...prev, newDoc]);
+            showSuccessBanner(`Dokumen ${newDoc.docId} berhasil ditambahkan.`);
           }}
         />
       )}

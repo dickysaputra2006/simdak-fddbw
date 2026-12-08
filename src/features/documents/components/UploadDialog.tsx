@@ -37,25 +37,9 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const defaultFileName = doc
-    ? (() => {
-        const nextVerNum =
-          doc.versiTerkini && doc.versiTerkini.startsWith("v")
-            ? Number.parseInt(doc.versiTerkini.slice(1), 10) + 1
-            : 1;
-        const slug = doc.namaDokumen
-          .replace(/[^a-zA-Z0-9\s]/g, "")
-          .trim()
-          .split(/\s+/)
-          .slice(0, 4)
-          .join("_");
-        return `${doc.docId}_v${nextVerNum}_${slug}.pdf`;
-      })()
-    : "";
-
   const defaultDescription = doc ? doc.deskripsi || `Unggahan dokumen ${doc.namaDokumen}.` : "";
 
-  const fileName = customFileName ?? defaultFileName;
+  const fileName = customFileName ?? (selectedFile ? selectedFile.name : "");
   const description = customDescription ?? defaultDescription;
 
   useEffect(() => {
@@ -273,41 +257,43 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
               </p>
             </div>
 
-            {/* Nama berkas (mengizinkan suntingan langsung untuk pengujian & penamaan standar) */}
-            <div>
-              <label
-                htmlFor={fileNameId}
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-              >
-                {STRINGS_ID.uploadDialog.fileNameLabel}
-              </label>
-              <input
-                id={fileNameId}
-                name="namaBerkas"
-                type="text"
-                required
-                value={fileName}
-                onChange={(event) => {
-                  setCustomFileName(event.target.value);
-                  if (errorMessage) {
-                    setErrorMessage(null);
-                  }
-                }}
-                onBlur={handleFileNameBlur}
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                aria-describedby={errorMessage ? errorId : undefined}
-                placeholder={STRINGS_ID.uploadDialog.fileNamePlaceholder}
-                className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--text)]"
-              />
-              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                {STRINGS_ID.uploadDialog.fileSizeLabel}:{" "}
-                <strong className="font-semibold text-[var(--text)]">
-                  {formatFileSize(fileSize)}
-                </strong>
-              </p>
-            </div>
+            {/* Nama & ukuran berkas — hanya tampil setelah berkas nyata dipilih */}
+            {selectedFile ? (
+              <div>
+                <label
+                  htmlFor={fileNameId}
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                >
+                  {STRINGS_ID.uploadDialog.fileNameLabel}
+                </label>
+                <input
+                  id={fileNameId}
+                  name="namaBerkas"
+                  type="text"
+                  required
+                  value={fileName}
+                  onChange={(event) => {
+                    setCustomFileName(event.target.value);
+                    if (errorMessage) {
+                      setErrorMessage(null);
+                    }
+                  }}
+                  onBlur={handleFileNameBlur}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-describedby={errorMessage ? errorId : undefined}
+                  placeholder={STRINGS_ID.uploadDialog.fileNamePlaceholder}
+                  className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--text)]"
+                />
+                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                  {STRINGS_ID.uploadDialog.fileSizeLabel}:{" "}
+                  <strong className="font-semibold text-[var(--text)]">
+                    {formatFileSize(fileSize)}
+                  </strong>
+                </p>
+              </div>
+            ) : null}
 
             {/* Deskripsi versi */}
             <div>

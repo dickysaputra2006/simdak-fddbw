@@ -37,6 +37,7 @@ import { canPerform } from "@/lib/authz/authorize";
 import { getVerificationSideForRole, hasSideAlreadyVoted } from "@/features/verification/rules";
 import type { DocDetail, StatusAction, VerificationSide } from "@/lib/domain/types";
 import { formatDateTimeWib, formatFileSize, getFileTypeLabel } from "@/lib/format";
+import { useTransientStatus } from "@/lib/hooks/useTransientStatus";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface DocumentDetailViewProps {
@@ -59,6 +60,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewVersionNumber, setPreviewVersionNumber] = useState<number | null>(null);
   const [copiedDocId, setCopiedDocId] = useState(false);
+  const { message: successBanner, showStatus: showSuccessBanner } = useTransientStatus();
 
   const adminDialogRef = useRef<HTMLDialogElement>(null);
   const adminTitleId = useId();
@@ -159,6 +161,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         setDetail(data.detail);
         router.refresh();
         adminDialogRef.current?.close();
+        showSuccessBanner("Status verifikasi berhasil diatur ulang.");
         return;
       }
 
@@ -177,15 +180,17 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         return;
       }
 
+      const listHref = `/dokumen?prodiId=${encodeURIComponent(doc.prodiId)}`;
       adminDialogRef.current?.close();
       if (mode === "document") {
-        router.push("/dokumen");
+        router.push(listHref);
         router.refresh();
         return;
       }
       if (data.detail) {
         setDetail(data.detail);
       }
+      showSuccessBanner("Berkas versi terkini berhasil dihapus.");
       router.refresh();
     } catch (err) {
       setAdminError(
@@ -299,7 +304,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
       <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-2xs">
         <div className="flex items-center gap-2.5">
           <Link
-            href="/dokumen"
+            href={`/dokumen?prodiId=${encodeURIComponent(doc.prodiId)}`}
             aria-label={STRINGS_ID.documentDetail.backButtonLabel}
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
           >
@@ -336,6 +341,18 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
           )}
         </button>
       </div>
+
+      {successBanner ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="detail-success-banner"
+          className="flex items-center gap-2 rounded-xl border border-[var(--status-approved-dot)]/35 bg-[var(--status-approved-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--status-approved-fg)] shadow-2xs"
+        >
+          <CircleCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span>{successBanner}</span>
+        </div>
+      ) : null}
 
       {/* Kartu Utama Detail Dokumen */}
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs">
@@ -822,7 +839,10 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         open={uploadOpen}
         onOpenChange={setUploadOpen}
         doc={doc}
-        onUploaded={(updated) => setDetail(updated)}
+        onUploaded={(updated) => {
+          setDetail(updated);
+          showSuccessBanner("Berkas dokumen berhasil diunggah.");
+        }}
       />
 
       <VerifyDialog
@@ -830,14 +850,20 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         onOpenChange={setVerifyOpen}
         doc={doc}
         action={verifyAction}
-        onVerified={(updated) => setDetail(updated)}
+        onVerified={(updated) => {
+          setDetail(updated);
+          showSuccessBanner("Keputusan verifikasi berhasil disimpan.");
+        }}
       />
 
       <NoteDialog
         open={noteOpen}
         onOpenChange={setNoteOpen}
         doc={doc}
-        onNoteAdded={(updated) => setDetail(updated)}
+        onNoteAdded={(updated) => {
+          setDetail(updated);
+          showSuccessBanner("Catatan dokumen berhasil ditambahkan.");
+        }}
       />
 
       <PreviewDialog
