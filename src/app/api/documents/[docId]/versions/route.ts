@@ -8,7 +8,11 @@ import {
   RepositoryConflictError,
   RepositoryValidationError,
 } from "@/lib/repository";
-import { validateUploadedFileInput } from "@/features/documents/state-machine";
+import {
+  MAX_UPLOAD_SIZE_BYTES,
+  validateUploadedFileInput,
+} from "@/features/documents/state-machine";
+import { getEffectiveGoogleConfigAsync } from "@/features/settings/settings-store";
 import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
 
@@ -150,10 +154,19 @@ export async function POST(request: Request, context: RouteContext) {
     expectedRowVersionRaw = payload.expectedRowVersion;
   }
 
+  const googleConfig = await getEffectiveGoogleConfigAsync();
+  const configuredMaxMb = googleConfig.uploadMaxMb;
+  const maxSizeBytes =
+    Number.isFinite(configuredMaxMb) && configuredMaxMb > 0
+      ? configuredMaxMb * 1024 * 1024
+      : MAX_UPLOAD_SIZE_BYTES;
+
   const fileValidation = validateUploadedFileInput({
     namaBerkas,
     mimeType,
     ukuranByte: effectiveSize,
+    maxSizeBytes,
+    contentBytes,
   });
 
   if (!fileValidation.valid || !fileValidation.sanitizedFileName || !fileValidation.mimeType) {

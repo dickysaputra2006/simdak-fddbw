@@ -25,8 +25,37 @@ export interface RateLimitDecision {
   retryAfterSeconds: number;
 }
 
+interface HitBucketEntry {
+  timestamps: number[];
+  windowMs: number;
+}
+
+const SWEEP_INTERVAL_MS = 60_000;
+const SWEEP_SIZE_THRESHOLD = 64;
+
 export class SlidingWindowRateLimiter {
-  private readonly hits = new Map<string, number[]>();
+  private readonly hits = new Map<string, HitBucketEntry>();
+  private lastSweepMs = 0;
+
+  get size(): number {
+    return this.hits.size;
+  }
+
+  sweepExpired(nowMs: number = Date.now()): number {
+    let removed = 0;
+    for (const [key, entry] of this.hits.entries()) {
+      const windowStart = nowMs - entry.windowMs;
+      const active = entry.timestamps.filter((ts) => ts > windowStart);
+      if (active.length === 0) {
+        this.hits.delete(key);
+        removed += 1;
+      } else if (active.length !== entry.timestamps.length) {
+        entry.timestamps = active;
+      }
+    }
+    this.lastSweepMs = nowMs;
+    return removed;
+  }
 
   check(
     bucket: RateLimitBucket,
@@ -35,17 +64,21 @@ export class SlidingWindowRateLimiter {
     policyOverride?: RateLimitPolicy,
   ): RateLimitDecision {
     const policy = policyOverride ?? RATE_LIMIT_POLICIES[bucket];
+    if (this.hits.size >= SWEEP_SIZE_THRESHOLD || nowMs - this.lastSweepMs >= SWEEP_INTERVAL_MS) {
+      this.sweepExpired(nowMs);
+    }
+
     const compositeKey = `${bucket}:${actorKey || "anonymous"}`;
     const windowStart = nowMs - policy.windowMs;
 
-    const existing = this.hits.get(compositeKey) ?? [];
+    const existing = this.hits.get(compositeKey)?.timestamps ?? [];
     const activeTimestamps = existing.filter((ts) => ts > windowStart);
 
     if (activeTimestamps.length >= policy.maxRequests) {
       const oldestInWindow = activeTimestamps[0] ?? nowMs;
       const resetAtMs = oldestInWindow + policy.windowMs;
       const retryAfterSeconds = Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000));
-      this.hits.set(compositeKey, activeTimestamps);
+      this.hits.set(compositeKey, { timestamps: activeTimestamps, windowMs: policy.windowMs });
       return {
         allowed: false,
         bucket,
@@ -57,7 +90,7 @@ export class SlidingWindowRateLimiter {
     }
 
     activeTimestamps.push(nowMs);
-    this.hits.set(compositeKey, activeTimestamps);
+    this.hits.set(compositeKey, { timestamps: activeTimestamps, windowMs: policy.windowMs });
 
     const oldestInWindow = activeTimestamps[0] ?? nowMs;
     const resetAtMs = oldestInWindow + policy.windowMs;
@@ -75,6 +108,7 @@ export class SlidingWindowRateLimiter {
 
   reset(): void {
     this.hits.clear();
+    this.lastSweepMs = 0;
   }
 }
 
@@ -93,16 +127,65 @@ export function resetAllRateLimiters(): void {
   getGlobalRateLimiter().reset();
 }
 
+const IPV4_REGEX =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+const IPV6_REGEX = /^[0-9a-fA-F:]+$/;
+
+function sanitizeIpToken(rawToken: string | null | undefined): string | null {
+  if (!rawToken) {
+    return null;
+  }
+  const trimmed = rawToken.trim();
+  if (!trimmed || trimmed.length > 64) {
+    return null;
+  }
+
+  // Tangani bentuk [::1]:port atau 1.2.3.4:port
+  let candidate = trimmed;
+  if (candidate.startsWith("[")) {
+    const closeIdx = candidate.indexOf("]");
+    if (closeIdx <= 1) {
+      return null;
+    }
+    candidate = candidate.slice(1, closeIdx);
+  } else if (candidate.includes(".") && candidate.includes(":")) {
+    candidate = candidate.slice(0, candidate.lastIndexOf(":"));
+  }
+
+  if (IPV4_REGEX.test(candidate)) {
+    return candidate;
+  }
+  if (candidate.includes(":") && IPV6_REGEX.test(candidate) && candidate.length <= 45) {
+    return candidate.toLowerCase();
+  }
+  return null;
+}
+
 export function extractClientRateLimitKey(request: Request, userId?: string): string {
   if (userId && userId.trim().length > 0) {
     return `usr:${userId.trim()}`;
   }
+  // Utamakan x-real-ip dari reverse proxy (mis. Nginx $remote_addr), lalu fallback ke x-forwarded-for yang tervalidasi.
+  const realIpHeader = request.headers.get("x-real-ip");
+  const validRealIp = sanitizeIpToken(realIpHeader);
+  if (validRealIp) {
+    return `ip:${validRealIp}`;
+  }
+
   const forwardedFor = request.headers.get("x-forwarded-for");
   if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0]?.trim();
-    if (firstIp) {
-      return `ip:${firstIp}`;
+    const tokens = forwardedFor.split(",");
+    for (const token of tokens) {
+      const validIp = sanitizeIpToken(token);
+      if (validIp) {
+        return `ip:${validIp}`;
+      }
     }
+    return "ip:unknown";
+  }
+
+  if (realIpHeader) {
+    return "ip:unknown";
   }
   return "ip:local";
 }

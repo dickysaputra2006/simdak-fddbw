@@ -16,7 +16,11 @@ import { resolvePublicBaseUrl } from "@/features/auth/session";
 import { POST as signoutPost } from "@/app/api/auth/signout/route";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/security/crypto";
 import { scrubPiiForLog, SECURITY_HEADERS, validateFetchMetadata } from "@/lib/security/headers";
-import { buildRateLimitHeaders, SlidingWindowRateLimiter } from "@/lib/security/rate-limit";
+import {
+  buildRateLimitHeaders,
+  extractClientRateLimitKey,
+  SlidingWindowRateLimiter,
+} from "@/lib/security/rate-limit";
 
 class TestSheetsTransport implements SheetsTransport {
   readonly tabs = new Map<string, string[][]>();
@@ -88,6 +92,29 @@ describe("Tahap 5 — Penguatan Keamanan, Cadangan Spreadsheet, dan Kesiapan 5 P
     const d5 = limiter.check("upload", "usr-dosen-ti", 64_000, policy);
     expect(d5.allowed).toBe(true);
     expect(d5.remaining).toBe(2);
+
+    // Pembersihan entri kedaluwarsa menghapus bucket yang tidak aktif
+    limiter.check("auth", "ip:203.0.113.10", 1_000, policy);
+    const sweptCount = limiter.sweepExpired(200_000);
+    expect(sweptCount).toBeGreaterThanOrEqual(1);
+    expect(limiter.size).toBe(0);
+  });
+
+  it("memvalidasi IP klien untuk rate limiter dan menolak token header tidak sah", () => {
+    const realIpReq = new Request("http://localhost:3000/api/auth/login", {
+      headers: {
+        "x-real-ip": "198.51.100.42",
+        "x-forwarded-for": "spoofed-value, 10.0.0.1",
+      },
+    });
+    expect(extractClientRateLimitKey(realIpReq)).toBe("ip:198.51.100.42");
+
+    const invalidForwardedReq = new Request("http://localhost:3000/api/auth/login", {
+      headers: {
+        "x-forwarded-for": "bukan-ip-valid; inject:key",
+      },
+    });
+    expect(extractClientRateLimitKey(invalidForwardedReq)).toBe("ip:unknown");
   });
 
   it("menolak permintaan lintas situs (Sec-Fetch-Site: cross-site) pada Fetch Metadata", () => {

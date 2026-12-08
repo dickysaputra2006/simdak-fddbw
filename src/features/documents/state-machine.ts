@@ -152,13 +152,38 @@ export function inferAllowedMimeType(
   return null;
 }
 
+const PDF_MAGIC_BYTES = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // %PDF-
+const OOXML_ZIP_MAGIC_BYTES = [0x50, 0x4b, 0x03, 0x04] as const; // PK\x03\x04
+
+function startsWithBytes(data: Uint8Array, signature: readonly number[]): boolean {
+  if (data.length < signature.length) {
+    return false;
+  }
+  return signature.every((byte, idx) => data[idx] === byte);
+}
+
 /**
- * Memvalidasi tipe ekstensi/MIME dan ukuran berkas unggahan (<= 25 MB).
+ * Memvalidasi header magic bytes isi berkas sesuai tipe MIME yang diharapkan.
+ */
+export function hasValidFileMagicBytes(
+  mimeType: AllowedMimeType,
+  contentBytes: Uint8Array,
+): boolean {
+  if (mimeType === "application/pdf") {
+    return startsWithBytes(contentBytes, PDF_MAGIC_BYTES);
+  }
+  return startsWithBytes(contentBytes, OOXML_ZIP_MAGIC_BYTES);
+}
+
+/**
+ * Memvalidasi tipe ekstensi/MIME, magic bytes (jika tersedia), dan batas ukuran berkas unggahan.
  */
 export function validateUploadedFileInput(input: {
   namaBerkas: string;
   mimeType?: string;
   ukuranByte: number;
+  maxSizeBytes?: number;
+  contentBytes?: Uint8Array;
 }): FileUploadValidationResult {
   const sanitizedFileName = sanitizeFileName(input.namaBerkas);
   const lower = sanitizedFileName.toLowerCase();
@@ -186,10 +211,26 @@ export function validateUploadedFileInput(input: {
     };
   }
 
-  if (input.ukuranByte > MAX_UPLOAD_SIZE_BYTES) {
+  const effectiveMaxBytes =
+    typeof input.maxSizeBytes === "number" &&
+    Number.isFinite(input.maxSizeBytes) &&
+    input.maxSizeBytes > 0
+      ? input.maxSizeBytes
+      : MAX_UPLOAD_SIZE_BYTES;
+
+  if (input.ukuranByte > effectiveMaxBytes) {
+    const maxMb = Math.max(1, Math.round(effectiveMaxBytes / (1024 * 1024)));
     return {
       valid: false,
-      error: "Ukuran berkas melebihi batas maksimum 25 MB.",
+      error: `Ukuran berkas melebihi batas maksimum ${maxMb} MB.`,
+    };
+  }
+
+  if (input.contentBytes && !hasValidFileMagicBytes(inferredMime, input.contentBytes)) {
+    return {
+      valid: false,
+      error:
+        "Isi berkas tidak sesuai dengan format yang dipilih (header berkas PDF/DOCX/XLSX tidak valid).",
     };
   }
 

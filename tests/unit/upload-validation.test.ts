@@ -93,4 +93,80 @@ describe("Fix #6 — Validasi API unggah dokumen wajib berkas nyata", () => {
     expect(response.status).toBe(201);
     expect(body.detail?.doc.status).toBe("MENUNGGU_VERIFIKASI");
   });
+
+  it("menolak berkas PDF palsu dengan isi bukan header %PDF- (magic bytes tidak cocok)", async () => {
+    const formData = new FormData();
+    formData.append(
+      "file",
+      new File([Buffer.from("<html><body>bukan pdf</body></html>")], "palsu.pdf", {
+        type: "application/pdf",
+      }),
+    );
+    formData.append("namaBerkas", "palsu.pdf");
+
+    const request = new Request("http://localhost:3000/api/documents/DOC-TI-007/versions", {
+      method: "POST",
+      body: formData,
+    });
+
+    const response = await POST(request, { params: Promise.resolve({ docId: "DOC-TI-007" }) });
+    const body = (await response.json()) as { error?: string };
+
+    expect(response.status).toBe(400);
+    expect(body.error).toContain("header berkas");
+  });
+
+  it("menerima unggahan DOCX valid dengan header PK ZIP (HTTP 201)", async () => {
+    const validZipBytes = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);
+    const validForm = new FormData();
+    validForm.append(
+      "file",
+      new File([validZipBytes], "panduan.docx", {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      }),
+    );
+    validForm.append("namaBerkas", "panduan.docx");
+
+    const validRes = await POST(
+      new Request("http://localhost:3000/api/documents/DOC-TI-007/versions", {
+        method: "POST",
+        body: validForm,
+      }),
+      { params: Promise.resolve({ docId: "DOC-TI-007" }) },
+    );
+    expect(validRes.status).toBe(201);
+  });
+
+  it("menolak unggahan DOCX berisi teks biasa yang bukan PK ZIP (HTTP 400)", async () => {
+    const invalidForm = new FormData();
+    invalidForm.append(
+      "file",
+      new File([Buffer.from("plain text bukan docx")], "palsu.docx", {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      }),
+    );
+    invalidForm.append("namaBerkas", "palsu.docx");
+
+    const invalidRes = await POST(
+      new Request("http://localhost:3000/api/documents/DOC-TI-007/versions", {
+        method: "POST",
+        body: invalidForm,
+      }),
+      { params: Promise.resolve({ docId: "DOC-TI-007" }) },
+    );
+    expect(invalidRes.status).toBe(400);
+  });
+
+  it("menghormati batas maxSizeBytes dinamis pada validateUploadedFileInput", async () => {
+    const { validateUploadedFileInput } = await import("@/features/documents/state-machine");
+    const tooLargeFor5Mb = validateUploadedFileInput({
+      namaBerkas: "besar.pdf",
+      mimeType: "application/pdf",
+      ukuranByte: 6 * 1024 * 1024,
+      maxSizeBytes: 5 * 1024 * 1024,
+      contentBytes: Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d]),
+    });
+    expect(tooLargeFor5Mb.valid).toBe(false);
+    expect(tooLargeFor5Mb.error).toContain("5 MB");
+  });
 });
