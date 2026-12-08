@@ -2,7 +2,12 @@ import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { google } from "googleapis";
 import type { AllowedMimeType } from "@/lib/domain/types";
-import { withExponentialBackoff, type BackoffOptions } from "./backoff";
+import {
+  GOOGLE_FILE_TRANSFER_TIMEOUT_MS,
+  GOOGLE_WRITE_TIMEOUT_MS,
+  withExponentialBackoff,
+  type BackoffOptions,
+} from "./backoff";
 import { GOOGLE_API_SCOPES, type GoogleIntegrationConfig } from "./config";
 
 /**
@@ -378,7 +383,11 @@ export class DriveService {
 
     const createdId = await withExponentialBackoff(
       () => this.transport.createFolder(parentId, folderName),
-      this.backoffOptions,
+      {
+        ...this.backoffOptions,
+        timeoutMs: this.backoffOptions.timeoutMs ?? GOOGLE_WRITE_TIMEOUT_MS,
+        idempotent: false,
+      },
     );
     this.folderCache.set(cacheKey, createdId);
     return createdId;
@@ -446,7 +455,11 @@ export class DriveService {
           totalBytes: params.content.byteLength,
           description: params.description,
         }),
-      this.backoffOptions,
+      {
+        ...this.backoffOptions,
+        timeoutMs: this.backoffOptions.timeoutMs ?? GOOGLE_WRITE_TIMEOUT_MS,
+        idempotent: false,
+      },
     );
 
     let finalDriveFileId: string | undefined;
@@ -454,7 +467,11 @@ export class DriveService {
     for (const chunk of chunks) {
       const res = await withExponentialBackoff(
         () => this.transport.uploadResumableChunk(sessionUri, chunk),
-        this.backoffOptions,
+        {
+          ...this.backoffOptions,
+          timeoutMs: this.backoffOptions.timeoutMs ?? GOOGLE_FILE_TRANSFER_TIMEOUT_MS,
+          idempotent: !sessionUri.startsWith("direct://"),
+        },
       );
       if (res.completed && res.driveFileId) {
         finalDriveFileId = res.driveFileId;
@@ -477,9 +494,9 @@ export class DriveService {
   }
 
   async downloadFile(driveFileId: string): Promise<DriveFileDownloaded> {
-    return withExponentialBackoff(
-      () => this.transport.downloadFile(driveFileId),
-      this.backoffOptions,
-    );
+    return withExponentialBackoff(() => this.transport.downloadFile(driveFileId), {
+      ...this.backoffOptions,
+      timeoutMs: this.backoffOptions.timeoutMs ?? GOOGLE_FILE_TRANSFER_TIMEOUT_MS,
+    });
   }
 }

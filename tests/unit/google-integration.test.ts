@@ -14,6 +14,8 @@ import {
   verifySignedSessionToken,
 } from "@/features/auth/session";
 import {
+  GOOGLE_FILE_TRANSFER_TIMEOUT_MS,
+  GOOGLE_WRITE_TIMEOUT_MS,
   GoogleAuthTokenError,
   GoogleNetworkError,
   GoogleQuotaError,
@@ -22,6 +24,7 @@ import {
 } from "@/lib/google/backoff";
 import {
   DRIVE_RESUMABLE_QUANTUM_BYTES,
+  DriveService,
   splitIntoResumableChunks,
   type DriveFileDownloaded,
   type DriveTransport,
@@ -796,5 +799,78 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
       ),
     ).rejects.toBeInstanceOf(GoogleTimeoutError);
     expect(calls).toBe(1);
+  });
+
+  it("tidak mengulang operasi tulis non-idempoten saat error jaringan agar tidak membuat baris/file dobel, tetapi tetap retry saat 429 quota", async () => {
+    let networkAttempts = 0;
+    await expect(
+      withExponentialBackoff(
+        async () => {
+          networkAttempts += 1;
+          const err = new Error("socket hang up") as Error & { code?: string };
+          err.code = "ECONNRESET";
+          throw err;
+        },
+        { maxRetries: 3, idempotent: false, sleepFn: async () => {} },
+      ),
+    ).rejects.toBeInstanceOf(GoogleNetworkError);
+    expect(networkAttempts).toBe(1);
+
+    let quotaAttempts = 0;
+    const result = await withExponentialBackoff(
+      async () => {
+        quotaAttempts += 1;
+        if (quotaAttempts === 1) {
+          const err = new Error("Rate limit") as Error & { status?: number };
+          err.status = 429;
+          throw err;
+        }
+        return "ok";
+      },
+      { maxRetries: 2, idempotent: false, sleepFn: async () => {} },
+    );
+    expect(result).toBe("ok");
+    expect(quotaAttempts).toBe(2);
+  });
+
+  it("DriveService tidak mengulang createFolder saat jaringan gagal dan memakai timeout panjang untuk transfer file", async () => {
+    let createFolderCalls = 0;
+    const failingDrive: DriveTransport = {
+      async findFolder() {
+        return null;
+      },
+      async createFolder() {
+        createFolderCalls += 1;
+        const err = new Error("ECONNRESET") as Error & { code?: string };
+        err.code = "ECONNRESET";
+        throw err;
+      },
+      async initiateResumableUpload() {
+        return { sessionUri: "https://upload.example.test/s1" };
+      },
+      async uploadResumableChunk() {
+        return { completed: true, driveFileId: "file-1" };
+      },
+      async downloadFile(id) {
+        return { fileId: id, name: "a.pdf", mimeType: "application/pdf", content: new Uint8Array(1) };
+      },
+    };
+
+    const driveService = new DriveService({
+      rootFolderId: "root",
+      transport: failingDrive,
+      backoffOptions: { maxRetries: 3, sleepFn: async () => {} },
+    });
+
+    await expect(
+      driveService.ensureSubcriterionFolder({
+        prodiFolderLabel: "Prodi TI",
+        kriteriaFolderLabel: "K1",
+        subkriteriaFolderLabel: "K1.1",
+      }),
+    ).rejects.toBeInstanceOf(GoogleNetworkError);
+    expect(createFolderCalls).toBe(1);
+    expect(GOOGLE_WRITE_TIMEOUT_MS).toBeGreaterThan(12_000);
+    expect(GOOGLE_FILE_TRANSFER_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
   });
 });

@@ -1,4 +1,6 @@
 export const DEFAULT_GOOGLE_TIMEOUT_MS = 12_000;
+export const GOOGLE_WRITE_TIMEOUT_MS = 30_000;
+export const GOOGLE_FILE_TRANSFER_TIMEOUT_MS = 60_000;
 
 export class GoogleQuotaError extends Error {
   readonly statusCode = 429;
@@ -50,6 +52,7 @@ export interface BackoffOptions {
   initialDelayMs?: number;
   maxDelayMs?: number;
   timeoutMs?: number;
+  idempotent?: boolean;
   sleepFn?: (ms: number) => Promise<void>;
 }
 
@@ -273,6 +276,7 @@ export async function withExponentialBackoff<T>(
   const initialDelayMs = options.initialDelayMs ?? 150;
   const maxDelayMs = options.maxDelayMs ?? 2000;
   const timeoutMs = options.timeoutMs ?? DEFAULT_GOOGLE_TIMEOUT_MS;
+  const idempotent = options.idempotent ?? true;
   const sleep = options.sleepFn ?? defaultSleep;
 
   let attempt = 0;
@@ -290,6 +294,15 @@ export async function withExponentialBackoff<T>(
 
       const { retryable, isQuota, isNetwork } = isRetryableGoogleError(err);
       if (!retryable) {
+        throw err;
+      }
+
+      // Operasi tulis non-idempoten (mis. appendRows/createFolder) tidak boleh diulang
+      // saat error jaringan/5xx agar tidak menghasilkan file atau baris ganda; hanya retry 429 quota.
+      if (!idempotent && !isQuota) {
+        if (isNetwork) {
+          throw new GoogleNetworkError(undefined, { cause: err });
+        }
         throw err;
       }
 

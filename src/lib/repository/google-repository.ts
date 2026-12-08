@@ -15,7 +15,11 @@ import {
   recordUploadHistory,
   recordVerificationHistory,
 } from "@/features/governance/store";
-import { listMasterProdi, listProdiSections } from "@/features/master-data/master-store";
+import {
+  listMasterCriteria,
+  listMasterProdi,
+  listProdiSections,
+} from "@/features/master-data/master-store";
 import { isMysqlConfigured } from "@/lib/db/mysql";
 import { getEffectiveGoogleConfigSync } from "@/features/settings/settings-store";
 import { DEMO_USERS } from "@/lib/domain/demo-users";
@@ -53,6 +57,7 @@ import type {
 import { computeStatusFromVotes } from "@/features/verification/rules";
 import { calculateCriteriaStats, calculateStats, filterDocsByScope } from "@/lib/stats";
 import {
+  GOOGLE_WRITE_TIMEOUT_MS,
   GoogleNetworkError,
   isTransientNetworkError,
   withExponentialBackoff,
@@ -95,6 +100,7 @@ interface ParsedSheetsSnapshot {
 }
 
 const SNAPSHOT_CACHE_KEY = "sheets_full_snapshot";
+export const DEFAULT_GOOGLE_CACHE_TTL_MS = 45_000;
 const DEFAULT_STALE_FALLBACK_MAX_AGE_MS = 5 * 60_000;
 
 export interface GoogleDocumentRepositoryOptions {
@@ -129,7 +135,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       chunkSizeBytes: options.chunkSizeBytes,
       backoffOptions: this.backoffOptions,
     });
-    this.cache = new GoogleReadCache(options.cacheTtlMs ?? 5_000);
+    this.cache = new GoogleReadCache(options.cacheTtlMs ?? DEFAULT_GOOGLE_CACHE_TTL_MS);
     this.staleFallbackMaxAgeMs = options.staleFallbackMaxAgeMs ?? DEFAULT_STALE_FALLBACK_MAX_AGE_MS;
   }
 
@@ -141,6 +147,14 @@ export class GoogleDocumentRepository implements DocumentRepository {
     this.cache.invalidateAll();
     this.inFlightSnapshot = null;
     this.lastGoodSnapshot = null;
+  }
+
+  private writeBackoffOptions(idempotent: boolean): BackoffOptions {
+    return {
+      ...this.backoffOptions,
+      timeoutMs: this.backoffOptions.timeoutMs ?? GOOGLE_WRITE_TIMEOUT_MS,
+      idempotent,
+    };
   }
 
   private async loadSnapshot(forceRefresh = false): Promise<ParsedSheetsSnapshot> {
@@ -437,7 +451,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         this.sheetsTransport.batchUpdateRanges([
           { range: `Prodi!A${sheetRowNumber}:E${sheetRowNumber}`, values: [updatedRow] },
         ]),
-      this.backoffOptions,
+      this.writeBackoffOptions(true),
     );
 
     const nowIso = new Date().toISOString();
@@ -453,7 +467,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     this.invalidateCache();
@@ -461,10 +475,16 @@ export class GoogleDocumentRepository implements DocumentRepository {
   }
 
   async listCriteria(prodiId: string): Promise<Kriteria[]> {
-    const snap = await this.loadSnapshot();
-    const prodi = snap.prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
+    const [snap, prodiList] = await Promise.all([this.loadSnapshot(), this.listProdi()]);
+    const prodi = prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
     if (!prodi || !prodi.aktif) {
       return [];
+    }
+    if (isMysqlConfigured()) {
+      const masterCriteria = await listMasterCriteria(false);
+      if (masterCriteria.length > 0) {
+        return masterCriteria.map((k) => ({ ...k }));
+      }
     }
     return snap.criteriaList.map((k) => ({ ...k }));
   }
@@ -534,10 +554,23 @@ export class GoogleDocumentRepository implements DocumentRepository {
     }
 
     const { doc } = docEntry;
-    const prodi = snap.prodiList.find((p) => p.prodiId === doc.prodiId) ?? snap.prodiList[0]!;
+    const [prodiList, criteriaForProdi, subcriteriaForDoc] = await Promise.all([
+      this.listProdi(),
+      this.listCriteria(doc.prodiId),
+      this.listSubcriteria(doc.kriteriaId, doc.prodiId),
+    ]);
+    const prodi =
+      prodiList.find((p) => p.prodiId.toUpperCase() === doc.prodiId.toUpperCase()) ??
+      snap.prodiList.find((p) => p.prodiId === doc.prodiId) ??
+      snap.prodiList[0]!;
     const kriteria =
-      snap.criteriaList.find((k) => k.kriteriaId === doc.kriteriaId) ?? snap.criteriaList[0]!;
+      criteriaForProdi.find((k) => k.kriteriaId.toUpperCase() === doc.kriteriaId.toUpperCase()) ??
+      snap.criteriaList.find((k) => k.kriteriaId === doc.kriteriaId) ??
+      snap.criteriaList[0]!;
     const subkriteria =
+      subcriteriaForDoc.find(
+        (s) => s.subkriteriaId.toUpperCase() === doc.subkriteriaId.toUpperCase(),
+      ) ??
       snap.subcriteriaList.find((s) => s.subkriteriaId === doc.subkriteriaId) ??
       snap.subcriteriaList[0]!;
 
@@ -568,7 +601,8 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
   async createDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
     const snap = await this.loadSnapshot(true);
-    const prodi = snap.prodiList.find(
+    const prodiList = await this.listProdi();
+    const prodi = prodiList.find(
       (p) => p.prodiId.toUpperCase() === input.prodiId.trim().toUpperCase(),
     );
     if (!prodi || !prodi.aktif) {
@@ -577,14 +611,16 @@ export class GoogleDocumentRepository implements DocumentRepository {
       );
     }
 
-    const kriteria = snap.criteriaList.find(
+    const criteriaList = await this.listCriteria(prodi.prodiId);
+    const kriteria = criteriaList.find(
       (k) => k.kriteriaId.toUpperCase() === input.kriteriaId.trim().toUpperCase(),
     );
     if (!kriteria) {
       throw new RepositoryValidationError(`Kriteria tidak valid: ${input.kriteriaId}`);
     }
 
-    const subkriteria = snap.subcriteriaList.find(
+    const subcriteriaList = await this.listSubcriteria(kriteria.kriteriaId, prodi.prodiId);
+    const subkriteria = subcriteriaList.find(
       (s) =>
         s.subkriteriaId.toUpperCase() === input.subkriteriaId.trim().toUpperCase() &&
         s.kriteriaId.toUpperCase() === kriteria.kriteriaId.toUpperCase(),
@@ -651,11 +687,11 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("Documents", [docRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     this.invalidateCache();
@@ -801,12 +837,12 @@ export class GoogleDocumentRepository implements DocumentRepository {
       await withExponentialBackoff(
         () =>
           this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
-        this.backoffOptions,
+        this.writeBackoffOptions(true),
       );
 
       await withExponentialBackoff(
         () => this.sheetsTransport.appendRows("Versions", [newVersionRow]),
-        this.backoffOptions,
+        this.writeBackoffOptions(false),
       );
 
       const trimmedReply = replyNote?.trim() ?? "";
@@ -823,17 +859,17 @@ export class GoogleDocumentRepository implements DocumentRepository {
         ];
         await withExponentialBackoff(
           () => this.sheetsTransport.appendRows("Notes", [replyRow]),
-          this.backoffOptions,
+          this.writeBackoffOptions(false),
         );
       }
 
       await withExponentialBackoff(
         () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-        this.backoffOptions,
+        this.writeBackoffOptions(false),
       );
       await withExponentialBackoff(
         () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-        this.backoffOptions,
+        this.writeBackoffOptions(false),
       );
 
       await recordUploadHistory({
@@ -924,7 +960,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
     await withExponentialBackoff(
       () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
-      this.backoffOptions,
+      this.writeBackoffOptions(true),
     );
 
     const trimmedNote = note?.trim() ?? "";
@@ -941,7 +977,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       ];
       await withExponentialBackoff(
         () => this.sheetsTransport.appendRows("Notes", [noteRow]),
-        this.backoffOptions,
+        this.writeBackoffOptions(false),
       );
     }
 
@@ -957,7 +993,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     const notifMessage =
@@ -984,7 +1020,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     this.invalidateCache();
@@ -1049,7 +1085,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
     await withExponentialBackoff(
       () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
-      this.backoffOptions,
+      this.writeBackoffOptions(true),
     );
 
     const noteText = reason?.trim() || "Status verifikasi direset oleh Super Admin.";
@@ -1078,7 +1114,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     this.invalidateCache();
@@ -1108,7 +1144,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       const emptyRow = new Array<string>(11).fill("");
       await withExponentialBackoff(
         () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [emptyRow] }]),
-        this.backoffOptions,
+        this.writeBackoffOptions(true),
       );
       if (current.currentVersionId) {
         await clearVotesForVersion(current.docId, current.currentVersionId);
@@ -1126,7 +1162,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       ];
       await withExponentialBackoff(
         () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-        this.backoffOptions,
+        this.writeBackoffOptions(false),
       );
 
       this.invalidateCache();
@@ -1191,7 +1227,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     await withExponentialBackoff(
       () => this.sheetsTransport.batchUpdateRanges(batchRanges),
-      this.backoffOptions,
+      this.writeBackoffOptions(true),
     );
 
     const auditRow: string[] = [
@@ -1206,7 +1242,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     this.invalidateCache();
@@ -1275,15 +1311,15 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("Notes", [noteRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
 
     this.invalidateCache();
@@ -1298,14 +1334,18 @@ export class GoogleDocumentRepository implements DocumentRepository {
   }
 
   async listCriteriaStats(prodiId: string): Promise<CriterionStats[]> {
-    const snap = await this.loadSnapshot();
-    const prodi = snap.prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
-    if (!prodi || !prodi.aktif) {
+    const [snap, prodiList, criteriaList] = await Promise.all([
+      this.loadSnapshot(),
+      this.listProdi(),
+      this.listCriteria(prodiId),
+    ]);
+    const prodi = prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase());
+    if (!prodi || !prodi.aktif || criteriaList.length === 0) {
       return [];
     }
     const docs = snap.docs.map((entry) => entry.doc);
     const prodiDocs = filterDocsByScope(docs, { prodiId: prodi.prodiId });
-    return calculateCriteriaStats(snap.criteriaList, prodiDocs);
+    return calculateCriteriaStats(criteriaList, prodiDocs);
   }
 
   async listRecentDocuments(prodiId: string, limit = 5): Promise<Doc[]> {
@@ -1344,7 +1384,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.backoffOptions,
+      this.writeBackoffOptions(false),
     );
     this.invalidateCache();
   }
@@ -1381,7 +1421,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     if (updates.length > 0) {
       await withExponentialBackoff(
         () => this.sheetsTransport.batchUpdateRanges(updates),
-        this.backoffOptions,
+        this.writeBackoffOptions(true),
       );
       this.invalidateCache();
     }

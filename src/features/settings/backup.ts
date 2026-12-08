@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
-import { withExponentialBackoff, type BackoffOptions } from "@/lib/google/backoff";
+import {
+  GOOGLE_WRITE_TIMEOUT_MS,
+  withExponentialBackoff,
+  type BackoffOptions,
+} from "@/lib/google/backoff";
 import {
   formatSheetBoolean,
   SHEET_HEADERS,
@@ -312,7 +316,10 @@ export async function restoreSpreadsheetFromBackupSnapshot(
     values: snapshot.tabs[tabName].map((row) => [...row]),
   }));
 
-  await withExponentialBackoff(() => transport.batchUpdateRanges(updates), backoffOptions);
+  await withExponentialBackoff(() => transport.batchUpdateRanges(updates), {
+    ...backoffOptions,
+    timeoutMs: backoffOptions?.timeoutMs ?? GOOGLE_WRITE_TIMEOUT_MS,
+  });
 
   const totalDataRows = Object.values(snapshot.rowCounts).reduce((acc, n) => acc + n, 0);
   return {
