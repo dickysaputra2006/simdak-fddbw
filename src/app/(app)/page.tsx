@@ -70,7 +70,7 @@ export default async function HomePage() {
 
     return (
       <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
-        <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.programStudi }]} />
+        <Breadcrumb items={[]} />
         <FacultyHomeView
           userRole={user.role}
           prodiCards={prodiCards}
@@ -94,14 +94,13 @@ export default async function HomePage() {
     return <ForbiddenState />;
   }
 
-  const [instrumen, stats, criteriaStats, subcriteria, documentsPage, recentDocs, recentActivity] =
+  const [instrumen, stats, criteriaStats, subcriteria, documentsPage, recentActivity] =
     await Promise.all([
       repository.getInstrumen(prodi.instrumenId),
       repository.stats({ prodiId: prodi.prodiId }),
       repository.listCriteriaStats(prodi.prodiId),
       repository.listSubcriteria(undefined, prodi.prodiId),
       repository.listDocuments({ prodiId: prodi.prodiId, page: 1, pageSize: 300 }),
-      repository.listRecentDocuments(prodi.prodiId, 5),
       repository.listRecentActivity(prodi.prodiId, 10),
     ]);
 
@@ -123,7 +122,7 @@ export default async function HomePage() {
 
       {/* Tampilan layar ponsel (< 768 px) */}
       <div className="md:hidden">
-        <MobileDashboardView prodi={prodi} stats={stats} recentDocs={recentDocs} />
+        <MobileDashboardView prodi={prodi} stats={stats} />
       </div>
 
       {/* Tampilan Desktop & Tablet (>= 768 px) sesuai Mockup Desktop Dashboard TI */}

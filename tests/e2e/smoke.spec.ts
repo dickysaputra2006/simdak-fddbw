@@ -66,13 +66,7 @@ test.describe("Tahap 2 — Dashboard Prodi TI, Perhitungan Stats, dan 3D Halus (
       await expect(mobileView.getByText("10")).toBeVisible();
       await expect(mobileView.getByText("(4%)")).toBeVisible();
 
-      // Verifikasi Dokumen Terbaru sesuai Mockup 09 (DOC-TI-001 & DOC-TI-002)
-      await expect(mobileView.getByText("DOC-TI-001")).toBeVisible();
-      await expect(mobileView.getByText("SK Kurikulum Prodi TI 2026")).toBeVisible();
-      await expect(mobileView.getByText("DOC-TI-002")).toBeVisible();
-      await expect(mobileView.getByText("Rencana Pembelajaran Semester")).toBeVisible();
-
-      // Pastikan label kartu 2x2, sub-judul Topbar, dan kode dokumen tampil utuh tanpa terpotong di 390x844 & 360x800
+      // Pastikan label kartu 2x2 dan sub-judul Topbar tampil utuh tanpa terpotong di 390x844 & 360x800
       for (const widthHeight of [
         { width: 390, height: 844 },
         { width: 360, height: 800 },
@@ -89,13 +83,6 @@ test.describe("Tahap 2 — Dashboard Prodi TI, Perhitungan Stats, dan 3D Halus (
           const clipped = await el.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
           expect(clipped).toBe(false);
         }
-
-        const docIdEl = mobileView.getByTestId("mobile-recent-doc-id-DOC-TI-001");
-        await expect(docIdEl).toBeVisible();
-        const docIdClipped = await docIdEl.evaluate(
-          (node) => node.scrollWidth > node.clientWidth + 1,
-        );
-        expect(docIdClipped).toBe(false);
 
         const subtitleEl = page
           .locator("header")
