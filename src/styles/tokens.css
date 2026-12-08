@@ -209,6 +209,13 @@ html[data-theme="light"] {
   --sidebar-bg: linear-gradient(180deg, #0b4f3a 0%, #146c4e 100%);
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior: none;
+}
+
 body {
   background-color: var(--bg);
   color: var(--text);
@@ -397,5 +404,84 @@ progress.simdak-progress::-moz-progress-bar {
     & tbody > :nth-child(n) > :nth-child(8)::before {
       content: var(--label-action, "Aksi");
     }
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  :root,
+  html,
+  html[data-theme="dark"],
+  html[data-theme="light"] {
+    color-scheme: only light !important;
+    --brand-100: var(--brand-100-light) !important;
+    --bg: #ffffff !important;
+    --surface: #ffffff !important;
+    --surface-subtle: #f8fafc !important;
+    --border: #cbd5e1 !important;
+    --text: #0f172a !important;
+    --text-muted: #475569 !important;
+    --status-approved-bg: var(--status-approved-bg-light) !important;
+    --status-approved-fg: var(--status-approved-fg-light) !important;
+    --status-pending-bg: var(--status-pending-bg-light) !important;
+    --status-pending-fg: var(--status-pending-fg-light) !important;
+    --status-revision-bg: var(--status-revision-bg-light) !important;
+    --status-revision-fg: var(--status-revision-fg-light) !important;
+    --status-unuploaded-bg: var(--status-unuploaded-bg-light) !important;
+    --status-unuploaded-fg: var(--status-unuploaded-fg-light) !important;
+    --progress-track: var(--progress-track-light) !important;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-shadow: none !important;
+  }
+
+  dialog {
+    display: none !important;
+  }
+
+  .simdak-print-sheet {
+    width: 100%;
+    max-width: 210mm;
+    margin: 0 auto;
+    padding: 12mm 14mm;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    color-scheme: only light;
+    accent-color: #146c4e;
+    box-sizing: border-box;
+  }
+
+  .simdak-print-sheet tr,
+  .simdak-print-sheet .simdak-print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .simdak-print-sheet thead {
+    display: table-header-group;
+  }
+
+  .simdak-print-sheet tfoot {
+    display: table-footer-group;
   }
 }

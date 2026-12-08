@@ -51,7 +51,7 @@ function AppShellInner({
   const sidebarProdiId = effectiveProdiId ?? DEFAULT_ACTIVE_PRODI_ID;
 
   return (
-    <div className="flex min-h-dvh w-full bg-[var(--bg)] text-[var(--text)] print:block print:min-h-0 print:bg-white print:text-[#0f172a]">
+    <div className="flex min-h-dvh w-full max-w-full overflow-x-clip bg-[var(--bg)] text-[var(--text)] print:block print:min-h-0 print:bg-white print:text-[#0f172a]">
       <a
         href="#main-content"
         className="visually-hidden fixed top-3 left-3 z-50 rounded-lg bg-[var(--brand-900)] px-4 py-2 text-xs font-semibold text-white shadow-md print:hidden"
