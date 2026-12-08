@@ -60,6 +60,7 @@ export const STRINGS_ID = {
   } satisfies Record<SidebarMenuKey, string>,
   bottomNav: {
     beranda: "Beranda",
+    programStudi: "Prodi",
     dokumen: "Dokumen",
     verifikasi: "Verifikasi",
     rekap: "Rekap",

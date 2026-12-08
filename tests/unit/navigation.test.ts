@@ -52,8 +52,32 @@ describe("Aturan menu navigasi per peran & mode publik (LAPORAN_PERUBAHAN.MD §4
     ]);
   });
 
-  it("menyediakan 4 menu pada BottomNav mobile terautentikasi", () => {
+  it("menyediakan 4 menu bawaan pada BottomNav mobile", () => {
     expect(getBottomNavItems().map((item) => item.key)).toEqual([
+      "beranda",
+      "dokumen",
+      "verifikasi",
+      "rekap",
+    ]);
+  });
+
+  it("menyaring menu BottomNav per peran pengguna tanpa memunculkan Verifikasi ke Dosen Prodi", () => {
+    expect(getBottomNavItemsForUser(DEMO_USERS.OPERATOR_PRODI).map((item) => item.key)).toEqual([
+      "beranda",
+      "dokumen",
+      "rekap",
+    ]);
+
+    for (const role of ["DEKAN", "WADEK", "LPM"] as const) {
+      expect(getBottomNavItemsForUser(DEMO_USERS[role]).map((item) => item.key)).toEqual([
+        "beranda",
+        "programStudi",
+        "verifikasi",
+        "rekap",
+      ]);
+    }
+
+    expect(getBottomNavItemsForUser(DEMO_USERS.SUPER_ADMIN).map((item) => item.key)).toEqual([
       "beranda",
       "dokumen",
       "verifikasi",

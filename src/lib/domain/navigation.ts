@@ -76,7 +76,26 @@ export function getBottomNavItemsForUser(
       { key: "dokumen", href: "/dokumen" },
     ];
   }
-  return getBottomNavItems();
+
+  switch (user.role) {
+    case "OPERATOR_PRODI":
+      return [
+        { key: "beranda", href: "/" },
+        { key: "dokumen", href: "/dokumen" },
+        { key: "rekap", href: "/rekap" },
+      ];
+    case "DEKAN":
+    case "WADEK":
+    case "LPM":
+      return [
+        { key: "beranda", href: "/" },
+        { key: "programStudi", href: "/program-studi" },
+        { key: "verifikasi", href: "/verifikasi" },
+        { key: "rekap", href: "/rekap" },
+      ];
+    case "SUPER_ADMIN":
+      return getBottomNavItems();
+  }
 }
 
 export function isRouteActive(pathname: string, itemHref: string): boolean {
