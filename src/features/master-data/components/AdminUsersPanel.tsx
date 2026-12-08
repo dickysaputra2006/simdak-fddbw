@@ -42,6 +42,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const formTitleId = useId();
   const deleteTitleId = useId();
+  const formIdPrefix = useId();
 
   const labels = STRINGS_ID.pengaturanPage.userManagement;
   const prodiNameMap = useMemo(
@@ -154,6 +155,24 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
     if (!formState || submitting) {
       return;
     }
+
+    if (!formState.nama.trim()) {
+      setDialogError("Nama lengkap pengguna wajib diisi.");
+      return;
+    }
+    if (!formState.username.trim()) {
+      setDialogError("Username pengguna wajib diisi.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formState.email.trim())) {
+      setDialogError("Masukkan alamat email yang valid.");
+      return;
+    }
+    if (formState.mode === "create" && formState.password.trim().length < 8) {
+      setDialogError("Kata sandi awal wajib diisi minimal 8 karakter.");
+      return;
+    }
+
     setSubmitting(true);
     setDialogError(null);
 
@@ -333,63 +352,71 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {filteredUsers.map((u) => {
-                const isSelf = u.userId === currentUserId;
-                return (
-                  <tr key={u.userId} data-testid={`user-account-row-${u.userId}`}>
-                    <th scope="row" className="px-3 py-2.5 font-semibold text-[var(--text)]">
-                      {u.nama}
-                    </th>
-                    <td className="px-3 py-2.5 font-mono text-[var(--text-muted)]">
-                      {u.username ?? "-"}
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--text-muted)]">{u.email}</td>
-                    <td className="px-3 py-2.5 font-semibold text-[var(--brand-700)]">
-                      {STRINGS_ID.roles[u.role]}
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--text)]">
-                      {u.prodiId ? (prodiNameMap.get(u.prodiId) ?? u.prodiId) : "Lintas Prodi"}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          u.aktif
-                            ? "bg-[var(--status-approved-bg)] text-[var(--status-approved-fg)]"
-                            : "bg-[var(--status-unuploaded-bg)] text-[var(--status-unuploaded-fg)]"
-                        }`}
-                      >
-                        {u.aktif ? labels.statusActive : labels.statusInactive}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditDialog(u)}
-                          data-testid={`btn-edit-user-${u.userId}`}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--brand-700)]"
+              {filteredUsers.length === 0 ? (
+                <tr data-testid="users-empty-row">
+                  <td colSpan={7} className="px-3 py-6 text-center text-[var(--text-muted)]">
+                    Belum ada akun pengguna yang sesuai dengan filter atau pencarian Anda.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((u) => {
+                  const isSelf = u.userId === currentUserId;
+                  return (
+                    <tr key={u.userId} data-testid={`user-account-row-${u.userId}`}>
+                      <th scope="row" className="px-3 py-2.5 font-semibold text-[var(--text)]">
+                        {u.nama}
+                      </th>
+                      <td className="px-3 py-2.5 font-mono text-[var(--text-muted)]">
+                        {u.username ?? "-"}
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--text-muted)]">{u.email}</td>
+                      <td className="px-3 py-2.5 font-semibold text-[var(--brand-700)]">
+                        {STRINGS_ID.roles[u.role]}
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--text)]">
+                        {u.prodiId ? (prodiNameMap.get(u.prodiId) ?? u.prodiId) : "Lintas Prodi"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            u.aktif
+                              ? "bg-[var(--status-approved-bg)] text-[var(--status-approved-fg)]"
+                              : "bg-[var(--status-unuploaded-bg)] text-[var(--status-unuploaded-fg)]"
+                          }`}
                         >
-                          <Pencil aria-hidden="true" className="h-3 w-3" />
-                          <span>{labels.editButton}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isSelf}
-                          onClick={() => {
-                            setDialogError(null);
-                            setDeleteTarget(u);
-                          }}
-                          data-testid={`btn-delete-user-${u.userId}`}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--status-revision-dot)]/40 bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--status-revision-fg)] hover:bg-[var(--status-revision-bg)] disabled:opacity-40"
-                        >
-                          <Trash2 aria-hidden="true" className="h-3 w-3" />
-                          <span>{labels.deleteButton}</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          {u.aktif ? labels.statusActive : labels.statusInactive}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditDialog(u)}
+                            data-testid={`btn-edit-user-${u.userId}`}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--brand-700)]"
+                          >
+                            <Pencil aria-hidden="true" className="h-3 w-3" />
+                            <span>{labels.editButton}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            onClick={() => {
+                              setDialogError(null);
+                              setDeleteTarget(u);
+                            }}
+                            data-testid={`btn-delete-user-${u.userId}`}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--status-revision-dot)]/40 bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--status-revision-fg)] hover:bg-[var(--status-revision-bg)] disabled:opacity-40"
+                          >
+                            <Trash2 aria-hidden="true" className="h-3 w-3" />
+                            <span>{labels.deleteButton}</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </StickyTableContainer>
@@ -404,7 +431,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
         className="mx-auto mt-10 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
       >
         {formState ? (
-          <form onSubmit={(e) => void handleSubmitForm(e)} className="flex flex-col">
+          <form noValidate onSubmit={(e) => void handleSubmitForm(e)} className="flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
               <h2 id={formTitleId} className="text-sm font-bold text-[var(--text)]">
                 {formState.mode === "create" ? labels.dialogAddTitle : labels.dialogEditTitle}
@@ -421,8 +448,11 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
 
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelNama}</label>
+                <label htmlFor={`${formIdPrefix}-nama`} className="mb-1 block font-semibold">
+                  {labels.labelNama}
+                </label>
                 <input
+                  id={`${formIdPrefix}-nama`}
                   type="text"
                   required
                   data-testid="user-form-nama"
@@ -434,8 +464,11 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-semibold">{labels.labelUsername}</label>
+                  <label htmlFor={`${formIdPrefix}-username`} className="mb-1 block font-semibold">
+                    {labels.labelUsername}
+                  </label>
                   <input
+                    id={`${formIdPrefix}-username`}
                     type="text"
                     required
                     data-testid="user-form-username"
@@ -445,8 +478,11 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-semibold">{labels.labelEmail}</label>
+                  <label htmlFor={`${formIdPrefix}-email`} className="mb-1 block font-semibold">
+                    {labels.labelEmail}
+                  </label>
                   <input
+                    id={`${formIdPrefix}-email`}
                     type="email"
                     required
                     data-testid="user-form-email"
@@ -459,8 +495,11 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-semibold">{labels.labelRole}</label>
+                  <label htmlFor={`${formIdPrefix}-role`} className="mb-1 block font-semibold">
+                    {labels.labelRole}
+                  </label>
                   <select
+                    id={`${formIdPrefix}-role`}
                     data-testid="user-form-role"
                     value={formState.role}
                     onChange={(e) => setFormState({ ...formState, role: e.target.value as Role })}
@@ -476,8 +515,11 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
 
                 {formState.role === "OPERATOR_PRODI" ? (
                   <div>
-                    <label className="mb-1 block font-semibold">{labels.labelProdi}</label>
+                    <label htmlFor={`${formIdPrefix}-prodi`} className="mb-1 block font-semibold">
+                      {labels.labelProdi}
+                    </label>
                     <select
+                      id={`${formIdPrefix}-prodi`}
                       data-testid="user-form-prodi"
                       value={formState.prodiId}
                       onChange={(e) => setFormState({ ...formState, prodiId: e.target.value })}
@@ -494,10 +536,11 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
               </div>
 
               <div>
-                <label className="mb-1 block font-semibold">
+                <label htmlFor={`${formIdPrefix}-password`} className="mb-1 block font-semibold">
                   {formState.mode === "create" ? labels.labelPasswordAdd : labels.labelPasswordEdit}
                 </label>
                 <input
+                  id={`${formIdPrefix}-password`}
                   type="password"
                   required={formState.mode === "create"}
                   minLength={formState.mode === "create" ? 8 : undefined}
@@ -508,8 +551,9 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
                 />
               </div>
 
-              <label className="flex items-center gap-2 font-semibold">
+              <label htmlFor={`${formIdPrefix}-aktif`} className="flex items-center gap-2 font-semibold">
                 <input
+                  id={`${formIdPrefix}-aktif`}
                   type="checkbox"
                   checked={formState.aktif}
                   data-testid="user-form-aktif"

@@ -57,11 +57,13 @@ export function AdminCriteriaSectionsPanel({
   const [deleteTarget, setDeleteTarget] = useState<ConfirmDeleteTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [panelError, setPanelError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const critDialogRef = useRef<HTMLDialogElement>(null);
   const secDialogRef = useRef<HTMLDialogElement>(null);
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const formIdPrefix = useId();
   const critTitleId = useId();
   const secTitleId = useId();
   const deleteTitleId = useId();
@@ -149,16 +151,24 @@ export function AdminCriteriaSectionsPanel({
 
   const fetchSectionsForProdi = async (prodiId: string) => {
     setLoadingSections(true);
+    setPanelError(null);
     try {
       const data = await apiFetchJson<{ sections?: ProdiSectionConfig[] }>(
         `/api/admin/prodi-sections?prodiId=${encodeURIComponent(prodiId)}&includeInactive=1`,
-        { cache: "no-store" },
+        {
+          cache: "no-store",
+          fallbackError: "Gagal memuat daftar bagian Program Studi.",
+        },
       );
       if (Array.isArray(data.sections)) {
         setSections(data.sections);
       }
-    } catch {
-      // Sesi 401 ditangani otomatis oleh apiFetchJson
+    } catch (err) {
+      setPanelError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memuat bagian Program Studi.",
+      );
     } finally {
       setLoadingSections(false);
     }
@@ -174,6 +184,20 @@ export function AdminCriteriaSectionsPanel({
     if (!critForm || submitting) {
       return;
     }
+
+    if (!critForm.kriteriaId.trim()) {
+      setDialogError("Kode kriteria wajib diisi.");
+      return;
+    }
+    if (!critForm.nama.trim()) {
+      setDialogError("Nama kriteria wajib diisi.");
+      return;
+    }
+    if (!Number.isFinite(critForm.urutan) || critForm.urutan < 1) {
+      setDialogError("Urutan tampil kriteria minimal bernilai 1.");
+      return;
+    }
+
     setSubmitting(true);
     setDialogError(null);
 
@@ -223,6 +247,20 @@ export function AdminCriteriaSectionsPanel({
     if (!secForm || submitting) {
       return;
     }
+
+    if (!secForm.subkriteriaId.trim()) {
+      setDialogError("Kode bagian wajib diisi.");
+      return;
+    }
+    if (!secForm.nama.trim()) {
+      setDialogError("Nama bagian dokumen wajib diisi.");
+      return;
+    }
+    if (!Number.isFinite(secForm.urutan) || secForm.urutan < 1) {
+      setDialogError("Urutan tampil bagian minimal bernilai 1.");
+      return;
+    }
+
     setSubmitting(true);
     setDialogError(null);
 
@@ -268,12 +306,14 @@ export function AdminCriteriaSectionsPanel({
   };
 
   const handleRestoreCriterion = async (item: ManagedCriterion) => {
+    setPanelError(null);
     try {
       const data = await apiFetchJson<{ criteria?: ManagedCriterion[] }>(
         `/api/admin/criteria/${item.kriteriaId}`,
         {
           method: "PATCH",
           body: JSON.stringify({ aktif: true }),
+          fallbackError: `Gagal mengaktifkan kembali kriteria ${item.kriteriaId}.`,
         },
       );
       if (Array.isArray(data.criteria)) {
@@ -281,18 +321,24 @@ export function AdminCriteriaSectionsPanel({
       }
       setFeedback(`Kriteria ${item.kriteriaId} diaktifkan kembali.`);
       router.refresh();
-    } catch {
-      // Sesi 401 ditangani otomatis oleh apiFetchJson
+    } catch (err) {
+      setPanelError(
+        err instanceof ApiClientError
+          ? err.message
+          : `Terjadi kendala jaringan saat mengaktifkan kembali kriteria ${item.kriteriaId}.`,
+      );
     }
   };
 
   const handleRestoreSection = async (item: ProdiSectionConfig) => {
+    setPanelError(null);
     try {
       const data = await apiFetchJson<{ sections?: ProdiSectionConfig[] }>(
         `/api/admin/prodi-sections/${encodeURIComponent(item.bagianId)}`,
         {
           method: "PATCH",
           body: JSON.stringify({ aktif: true }),
+          fallbackError: `Gagal mengaktifkan kembali bagian ${item.subkriteriaId}.`,
         },
       );
       if (Array.isArray(data.sections)) {
@@ -300,8 +346,12 @@ export function AdminCriteriaSectionsPanel({
       }
       setFeedback(`Bagian ${item.subkriteriaId} pada ${item.prodiId} diaktifkan kembali.`);
       router.refresh();
-    } catch {
-      // Sesi 401 ditangani otomatis oleh apiFetchJson
+    } catch (err) {
+      setPanelError(
+        err instanceof ApiClientError
+          ? err.message
+          : `Terjadi kendala jaringan saat mengaktifkan kembali bagian ${item.subkriteriaId}.`,
+      );
     }
   };
 
@@ -365,9 +415,13 @@ export function AdminCriteriaSectionsPanel({
 
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div role="tablist" aria-label={labels.heading} className="flex items-center gap-2">
             <button
+              id={`${formIdPrefix}-tab-criteria`}
               type="button"
+              role="tab"
+              aria-selected={activeTab === "criteria"}
+              aria-controls={`${formIdPrefix}-panel-criteria`}
               data-testid="tab-manage-criteria"
               onClick={() => setActiveTab("criteria")}
               className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold ${
@@ -382,7 +436,11 @@ export function AdminCriteriaSectionsPanel({
               </span>
             </button>
             <button
+              id={`${formIdPrefix}-tab-sections`}
               type="button"
+              role="tab"
+              aria-selected={activeTab === "sections"}
+              aria-controls={`${formIdPrefix}-panel-sections`}
               data-testid="tab-manage-sections"
               onClick={() => setActiveTab("sections")}
               className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold ${
@@ -437,6 +495,16 @@ export function AdminCriteriaSectionsPanel({
           )}
         </div>
 
+        {panelError ? (
+          <p
+            role="alert"
+            data-testid="criteria-sections-error"
+            className="rounded-xl bg-[var(--status-revision-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--status-revision-fg)]"
+          >
+            {panelError}
+          </p>
+        ) : null}
+
         {feedback ? (
           <p
             role="status"
@@ -448,7 +516,12 @@ export function AdminCriteriaSectionsPanel({
         ) : null}
 
         {activeTab === "criteria" ? (
-          <StickyTableContainer>
+          <div
+            role="tabpanel"
+            id={`${formIdPrefix}-panel-criteria`}
+            aria-labelledby={`${formIdPrefix}-tab-criteria`}
+          >
+            <StickyTableContainer>
             <table
               className="w-full border-collapse text-left text-xs"
               data-testid="criteria-crud-table"
@@ -476,7 +549,14 @@ export function AdminCriteriaSectionsPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {criteria.map((c) => (
+                {criteria.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-6 text-center text-[var(--text-muted)]">
+                      Belum ada kriteria akreditasi yang terdaftar.
+                    </td>
+                  </tr>
+                ) : (
+                  criteria.map((c) => (
                   <tr key={c.kriteriaId} data-testid={`criterion-row-${c.kriteriaId}`}>
                     <th scope="row" className="px-3 py-2 font-mono font-bold text-[var(--text)]">
                       {c.kriteriaId}
@@ -540,17 +620,27 @@ export function AdminCriteriaSectionsPanel({
                       </div>
                     </td>
                   </tr>
-                ))}
+                )))}
               </tbody>
             </table>
           </StickyTableContainer>
+          </div>
         ) : (
-          <div className="space-y-3">
+          <div
+            role="tabpanel"
+            id={`${formIdPrefix}-panel-sections`}
+            aria-labelledby={`${formIdPrefix}-tab-sections`}
+            className="space-y-3"
+          >
             <div className="flex flex-wrap items-center gap-2">
-              <label className="text-xs font-semibold text-[var(--text)]">
+              <label
+                htmlFor={`${formIdPrefix}-section-prodi`}
+                className="text-xs font-semibold text-[var(--text)]"
+              >
                 {labels.selectProdiLabel}:
               </label>
               <select
+                id={`${formIdPrefix}-section-prodi`}
                 data-testid="section-prodi-select"
                 value={selectedProdiId}
                 onChange={(e) => handleProdiChange(e.target.value)}
@@ -596,6 +686,12 @@ export function AdminCriteriaSectionsPanel({
                     <tr>
                       <td colSpan={5} className="px-3 py-4 text-center text-[var(--text-muted)]">
                         Memuat bagian Program Studi...
+                      </td>
+                    </tr>
+                  ) : sections.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-6 text-center text-[var(--text-muted)]">
+                        Belum ada bagian dokumen untuk Program Studi ini.
                       </td>
                     </tr>
                   ) : (
@@ -689,7 +785,7 @@ export function AdminCriteriaSectionsPanel({
         className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
       >
         {critForm ? (
-          <form onSubmit={(e) => void handleSaveCriterion(e)} className="flex flex-col">
+          <form noValidate onSubmit={(e) => void handleSaveCriterion(e)} className="flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
               <h2 id={critTitleId} className="text-sm font-bold">
                 {critForm.mode === "create"
@@ -707,8 +803,11 @@ export function AdminCriteriaSectionsPanel({
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelCritId}</label>
+                <label htmlFor={`${formIdPrefix}-crit-id`} className="mb-1 block font-semibold">
+                  {labels.labelCritId}
+                </label>
                 <input
+                  id={`${formIdPrefix}-crit-id`}
                   type="text"
                   required
                   disabled={critForm.mode === "edit"}
@@ -721,8 +820,11 @@ export function AdminCriteriaSectionsPanel({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelCritName}</label>
+                <label htmlFor={`${formIdPrefix}-crit-name`} className="mb-1 block font-semibold">
+                  {labels.labelCritName}
+                </label>
                 <input
+                  id={`${formIdPrefix}-crit-name`}
                   type="text"
                   required
                   data-testid="criterion-form-nama"
@@ -732,8 +834,11 @@ export function AdminCriteriaSectionsPanel({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelCritOrder}</label>
+                <label htmlFor={`${formIdPrefix}-crit-order`} className="mb-1 block font-semibold">
+                  {labels.labelCritOrder}
+                </label>
                 <input
+                  id={`${formIdPrefix}-crit-order`}
                   type="number"
                   min={1}
                   required
@@ -784,7 +889,7 @@ export function AdminCriteriaSectionsPanel({
         className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
       >
         {secForm ? (
-          <form onSubmit={(e) => void handleSaveSection(e)} className="flex flex-col">
+          <form noValidate onSubmit={(e) => void handleSaveSection(e)} className="flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
               <h2 id={secTitleId} className="text-sm font-bold">
                 {secForm.mode === "create" ? labels.secDialogAddTitle : labels.secDialogEditTitle}
@@ -800,8 +905,11 @@ export function AdminCriteriaSectionsPanel({
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelSecCrit}</label>
+                <label htmlFor={`${formIdPrefix}-sec-crit`} className="mb-1 block font-semibold">
+                  {labels.labelSecCrit}
+                </label>
                 <select
+                  id={`${formIdPrefix}-sec-crit`}
                   disabled={secForm.mode === "edit"}
                   data-testid="section-form-kriteria"
                   value={secForm.kriteriaId}
@@ -816,8 +924,11 @@ export function AdminCriteriaSectionsPanel({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelSecCode}</label>
+                <label htmlFor={`${formIdPrefix}-sec-code`} className="mb-1 block font-semibold">
+                  {labels.labelSecCode}
+                </label>
                 <input
+                  id={`${formIdPrefix}-sec-code`}
                   type="text"
                   required
                   disabled={secForm.mode === "edit"}
@@ -830,8 +941,11 @@ export function AdminCriteriaSectionsPanel({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelSecName}</label>
+                <label htmlFor={`${formIdPrefix}-sec-name`} className="mb-1 block font-semibold">
+                  {labels.labelSecName}
+                </label>
                 <input
+                  id={`${formIdPrefix}-sec-name`}
                   type="text"
                   required
                   data-testid="section-form-nama"
@@ -841,8 +955,11 @@ export function AdminCriteriaSectionsPanel({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{labels.labelSecOrder}</label>
+                <label htmlFor={`${formIdPrefix}-sec-order`} className="mb-1 block font-semibold">
+                  {labels.labelSecOrder}
+                </label>
                 <input
+                  id={`${formIdPrefix}-sec-order`}
                   type="number"
                   min={1}
                   required

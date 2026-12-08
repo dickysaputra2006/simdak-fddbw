@@ -4,7 +4,7 @@ import { History, RotateCcw, Search, ShieldCheck, TriangleAlert, Upload } from "
 import { useId, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
-import { apiFetchJson } from "@/lib/api-client";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Prodi, UploadHistoryEntry, VerificationHistoryEntry } from "@/lib/domain/types";
 import {
   formatDateOnlyWib,
@@ -49,6 +49,7 @@ export function AdminHistoryPanel({
     to: "",
   });
   const [dateError, setDateError] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const prodiNameMap = useMemo(() => {
@@ -89,6 +90,7 @@ export function AdminHistoryPanel({
     }
 
     setDateError(null);
+    setFetchError(null);
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -104,10 +106,14 @@ export function AdminHistoryPanel({
       const [uData, vData] = await Promise.all([
         apiFetchJson<{ items?: UploadHistoryEntry[] }>(`/api/admin/history/uploads${suffix}`, {
           cache: "no-store",
+          fallbackError: "Gagal memuat riwayat unggahan.",
         }),
         apiFetchJson<{ items?: VerificationHistoryEntry[] }>(
           `/api/admin/history/verifications${suffix}`,
-          { cache: "no-store" },
+          {
+            cache: "no-store",
+            fallbackError: "Gagal memuat riwayat verifikasi.",
+          },
         ),
       ]);
 
@@ -118,8 +124,12 @@ export function AdminHistoryPanel({
         setVerifications(vData.items);
       }
       setAppliedRange({ from: nextFrom, to: nextTo });
-    } catch {
-      // Sesi 401 ditangani otomatis oleh apiFetchJson
+    } catch (err) {
+      setFetchError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memuat riwayat aktivitas.",
+      );
     } finally {
       setLoading(false);
     }
@@ -316,6 +326,16 @@ export function AdminHistoryPanel({
             >
               <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               <span>{dateError}</span>
+            </p>
+          ) : null}
+          {fetchError ? (
+            <p
+              role="alert"
+              data-testid="history-fetch-error"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--status-revision-fg)]"
+            >
+              <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>{fetchError}</span>
             </p>
           ) : null}
         </div>

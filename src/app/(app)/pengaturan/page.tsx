@@ -6,6 +6,7 @@ import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { AdminCriteriaSectionsPanel } from "@/features/master-data/components/AdminCriteriaSectionsPanel";
 import { AdminGoogleSettingsPanel } from "@/features/settings/components/AdminGoogleSettingsPanel";
+import { AdminSystemHealthCard } from "@/features/settings/components/AdminSystemHealthCard";
 import { AdminHistoryPanel } from "@/features/governance/components/AdminHistoryPanel";
 import { AdminSystemPanel } from "@/features/master-data/components/AdminSystemPanel";
 import { AdminUsersPanel } from "@/features/master-data/components/AdminUsersPanel";
@@ -19,6 +20,7 @@ import { getDocumentRepository } from "@/lib/repository";
 import { listUploadHistory, listVerificationHistory } from "@/features/governance/store";
 import { listMasterCriteria, listProdiSections } from "@/features/master-data/master-store";
 import { getMaskedSettingsSummary } from "@/features/settings/settings-store";
+import { getSystemHealth } from "@/features/settings/system-health";
 import { listAllUserProfiles } from "@/features/master-data/user-store";
 import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
 import { formatDateTimeWib } from "@/lib/format";
@@ -52,6 +54,7 @@ export default async function PengaturanPage() {
     initialSettings,
     initialUploads,
     initialVerifications,
+    initialHealth,
   ] = await Promise.all([
     canViewAuditLog ? repo.listAuditLogs(50) : Promise.resolve([]),
     repo.listProdi(),
@@ -61,6 +64,7 @@ export default async function PengaturanPage() {
     getMaskedSettingsSummary(),
     canViewAuditLog ? listUploadHistory({ limit: 100 }) : Promise.resolve([]),
     canViewAuditLog ? listVerificationHistory({ limit: 100 }) : Promise.resolve([]),
+    getSystemHealth(false),
   ]);
   const roleLabel = STRINGS_ID.roles[user.role];
 
@@ -142,24 +146,32 @@ export default async function PengaturanPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
-                  {auditLogs.map((log) => (
-                    <tr key={log.logId} data-testid={`audit-row-${log.entitasId}-${log.aksi}`}>
-                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-[var(--text-muted)]">
-                        {formatDateTimeWib(log.waktu)}
-                      </td>
-                      <td className="px-3 py-2.5 font-semibold text-[var(--text)]">{log.userId}</td>
-                      <td className="px-3 py-2.5 font-semibold text-[var(--brand-700)]">
-                        {log.aksi}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono font-bold text-[var(--text)]">
-                        {log.entitasId}
-                      </td>
-                      <td className="px-3 py-2.5 text-[var(--text-muted)]">{log.sebelum}</td>
-                      <td className="px-3 py-2.5 font-semibold text-[var(--text)]">
-                        {log.sesudah}
+                  {auditLogs.length === 0 ? (
+                    <tr data-testid="audit-log-empty-row">
+                      <td colSpan={6} className="px-3 py-6 text-center text-[var(--text-muted)]">
+                        Belum ada catatan perubahan status yang tercatat.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    auditLogs.map((log) => (
+                      <tr key={log.logId} data-testid={`audit-row-${log.entitasId}-${log.aksi}`}>
+                        <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-[var(--text-muted)]">
+                          {formatDateTimeWib(log.waktu)}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-[var(--text)]">{log.userId}</td>
+                        <td className="px-3 py-2.5 font-semibold text-[var(--brand-700)]">
+                          {log.aksi}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-bold text-[var(--text)]">
+                          {log.entitasId}
+                        </td>
+                        <td className="px-3 py-2.5 text-[var(--text-muted)]">{log.sebelum}</td>
+                        <td className="px-3 py-2.5 font-semibold text-[var(--text)]">
+                          {log.sesudah}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </StickyTableContainer>
@@ -200,7 +212,12 @@ export default async function PengaturanPage() {
               initialSections={initialSections}
             />
           }
-          googleSlot={<AdminGoogleSettingsPanel initialSettings={initialSettings} />}
+          googleSlot={
+            <div className="flex flex-col gap-5">
+              <AdminSystemHealthCard initialHealth={initialHealth} />
+              <AdminGoogleSettingsPanel initialSettings={initialSettings} />
+            </div>
+          }
           riwayatSlot={riwayatSection}
           profilSlot={profilCard}
         />

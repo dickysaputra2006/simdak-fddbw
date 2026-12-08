@@ -41,14 +41,19 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
 
   const [prodiForm, setProdiForm] = useState<ProdiFormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Prodi | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<Prodi | null>(null);
+  const [prodiError, setProdiError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const { message: prodiSuccessBanner, showStatus: showProdiSuccess } = useTransientStatus();
 
   const formDialogRef = useRef<HTMLDialogElement>(null);
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const deactivateDialogRef = useRef<HTMLDialogElement>(null);
+  const formIdPrefix = useId();
   const formTitleId = useId();
   const deleteTitleId = useId();
+  const deactivateTitleId = useId();
   const prodiLabels = STRINGS_ID.pengaturanPage.prodiCrud;
 
   useEffect(() => {
@@ -105,8 +110,34 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
     return () => dialog.removeEventListener("close", onClose);
   }, []);
 
+  useEffect(() => {
+    const dialog = deactivateDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (deactivateTarget && !dialog.open) {
+      dialog.showModal();
+    } else if (!deactivateTarget && dialog.open) {
+      dialog.close();
+    }
+  }, [deactivateTarget]);
+
+  useEffect(() => {
+    const dialog = deactivateDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    const onClose = () => {
+      dialog.returnValue = "";
+      setDeactivateTarget(null);
+    };
+    dialog.addEventListener("close", onClose);
+    return () => dialog.removeEventListener("close", onClose);
+  }, []);
+
   const handleToggleProdi = async (prodi: Prodi) => {
     setUpdatingProdiId(prodi.prodiId);
+    setProdiError(null);
     try {
       const data = await apiFetchJson<{ prodiList?: Prodi[] }>("/api/admin/prodi", {
         method: "POST",
@@ -114,6 +145,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
           prodiId: prodi.prodiId,
           aktif: !prodi.aktif,
         }),
+        fallbackError: `Gagal ${prodi.aktif ? "menonaktifkan" : "mengaktifkan"} Program Studi.`,
       });
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
@@ -122,8 +154,12 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
         `Program Studi ${prodi.nama} berhasil ${prodi.aktif ? "dinonaktifkan" : "diaktifkan"}.`,
       );
       router.refresh();
-    } catch {
-      // Sesi 401 ditangani otomatis oleh apiFetchJson
+    } catch (err) {
+      setProdiError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memperbarui status Program Studi.",
+      );
     } finally {
       setUpdatingProdiId(null);
     }
@@ -134,6 +170,24 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
     if (!prodiForm || submitting) {
       return;
     }
+
+    if (!prodiForm.prodiId.trim()) {
+      setDialogError("ID Program Studi wajib diisi.");
+      return;
+    }
+    if (!prodiForm.kodeProdi.trim()) {
+      setDialogError("Kode urut Program Studi wajib diisi.");
+      return;
+    }
+    if (!prodiForm.nama.trim()) {
+      setDialogError("Nama lengkap Program Studi wajib diisi.");
+      return;
+    }
+    if (!prodiForm.instrumenId.trim()) {
+      setDialogError("ID Instrumen LAM wajib diisi.");
+      return;
+    }
+
     setSubmitting(true);
     setDialogError(null);
 
@@ -281,6 +335,15 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
           </button>
         </CardHeader>
         <CardContent>
+          {prodiError ? (
+            <p
+              role="alert"
+              data-testid="prodi-action-error"
+              className="mb-3 rounded-xl bg-[var(--status-revision-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--status-revision-fg)]"
+            >
+              {prodiError}
+            </p>
+          ) : null}
           {prodiSuccessBanner ? (
             <div
               role="status"
@@ -323,53 +386,66 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                 </tr>
               </thead>
               <tbody className="block divide-y divide-[var(--border)] sm:table-row-group">
-                {prodiList.map((p) => (
-                  <tr
-                    key={p.prodiId}
-                    data-testid={`prodi-row-${p.prodiId}`}
-                    className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 py-3.5 sm:table-row sm:py-0"
-                  >
-                    <td className="px-0 py-0 font-mono font-bold text-[var(--text)] sm:table-cell sm:px-3 sm:py-2.5">
-                      <span className="mr-1 font-sans text-[11px] font-medium text-[var(--text-muted)] sm:hidden">
-                        {STRINGS_ID.pengaturanPage.colKodeProdi}:
-                      </span>
-                      {p.kodeProdi}
+                {prodiList.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-6 text-center text-[var(--text-muted)]">
+                      Belum ada data Program Studi yang terdaftar.
                     </td>
-                    <th
-                      scope="row"
-                      className="col-span-2 px-0 py-0 font-semibold text-[var(--text)] sm:table-cell sm:px-3 sm:py-2.5"
+                  </tr>
+                ) : (
+                  prodiList.map((p) => (
+                    <tr
+                      key={p.prodiId}
+                      data-testid={`prodi-row-${p.prodiId}`}
+                      className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 py-3.5 sm:table-row sm:py-0"
                     >
-                      {p.nama}
-                    </th>
-                    <td className="col-span-2 px-0 py-0 font-mono text-[var(--text-muted)] sm:table-cell sm:px-3 sm:py-2.5">
-                      {p.instrumenId}
-                    </td>
-                    <td className="px-0 pt-1 sm:table-cell sm:px-3 sm:py-2.5 sm:pt-2.5">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          p.aktif
-                            ? "bg-[var(--status-approved-bg)] text-[var(--status-approved-fg)]"
-                            : "bg-[var(--status-unuploaded-bg)] text-[var(--status-unuploaded-fg)]"
-                        }`}
+                      <td className="px-0 py-0 font-mono font-bold text-[var(--text)] sm:table-cell sm:px-3 sm:py-2.5">
+                        <span className="mr-1 font-sans text-[11px] font-medium text-[var(--text-muted)] sm:hidden">
+                          {STRINGS_ID.pengaturanPage.colKodeProdi}:
+                        </span>
+                        {p.kodeProdi}
+                      </td>
+                      <th
+                        scope="row"
+                        className="col-span-2 px-0 py-0 font-semibold text-[var(--text)] sm:table-cell sm:px-3 sm:py-2.5"
                       >
-                        {p.aktif
-                          ? STRINGS_ID.pengaturanPage.prodiActiveBadge
-                          : STRINGS_ID.pengaturanPage.prodiInactiveBadge}
-                      </span>
-                    </td>
-                    <td className="px-0 pt-1 text-right sm:table-cell sm:px-3 sm:py-2.5 sm:pt-2.5">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          disabled={updatingProdiId === p.prodiId || p.prodiId === "TI"}
-                          onClick={() => void handleToggleProdi(p)}
-                          data-testid={`toggle-prodi-${p.prodiId}`}
-                          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--brand-700)] disabled:opacity-50"
+                        {p.nama}
+                      </th>
+                      <td className="col-span-2 px-0 py-0 font-mono text-[var(--text-muted)] sm:table-cell sm:px-3 sm:py-2.5">
+                        {p.instrumenId}
+                      </td>
+                      <td className="px-0 pt-1 sm:table-cell sm:px-3 sm:py-2.5 sm:pt-2.5">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            p.aktif
+                              ? "bg-[var(--status-approved-bg)] text-[var(--status-approved-fg)]"
+                              : "bg-[var(--status-unuploaded-bg)] text-[var(--status-unuploaded-fg)]"
+                          }`}
                         >
                           {p.aktif
-                            ? STRINGS_ID.pengaturanPage.deactivateProdiButton
-                            : STRINGS_ID.pengaturanPage.activateProdiButton}
-                        </button>
+                            ? STRINGS_ID.pengaturanPage.prodiActiveBadge
+                            : STRINGS_ID.pengaturanPage.prodiInactiveBadge}
+                        </span>
+                      </td>
+                      <td className="px-0 pt-1 text-right sm:table-cell sm:px-3 sm:py-2.5 sm:pt-2.5">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={updatingProdiId === p.prodiId || p.prodiId === "TI"}
+                            onClick={() => {
+                              if (p.aktif) {
+                                setDeactivateTarget(p);
+                              } else {
+                                void handleToggleProdi(p);
+                              }
+                            }}
+                            data-testid={`toggle-prodi-${p.prodiId}`}
+                            className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--brand-700)] disabled:opacity-50"
+                          >
+                            {p.aktif
+                              ? STRINGS_ID.pengaturanPage.deactivateProdiButton
+                              : STRINGS_ID.pengaturanPage.activateProdiButton}
+                          </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -405,7 +481,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )))}
               </tbody>
             </table>
           </StickyTableContainer>
@@ -421,7 +497,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
         className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
       >
         {prodiForm ? (
-          <form onSubmit={(e) => void handleSaveProdi(e)} className="flex flex-col">
+          <form noValidate onSubmit={(e) => void handleSaveProdi(e)} className="flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
               <h2 id={formTitleId} className="text-sm font-bold text-[var(--text)]">
                 {prodiForm.mode === "create"
@@ -440,8 +516,11 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
             <div className="space-y-3 p-5 text-xs">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-semibold">{prodiLabels.labelProdiId}</label>
+                  <label htmlFor={`${formIdPrefix}-prodi-id`} className="mb-1 block font-semibold">
+                    {prodiLabels.labelProdiId}
+                  </label>
                   <input
+                    id={`${formIdPrefix}-prodi-id`}
                     type="text"
                     required
                     disabled={prodiForm.mode === "edit"}
@@ -454,8 +533,11 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-semibold">{prodiLabels.labelKodeProdi}</label>
+                  <label htmlFor={`${formIdPrefix}-kode-prodi`} className="mb-1 block font-semibold">
+                    {prodiLabels.labelKodeProdi}
+                  </label>
                   <input
+                    id={`${formIdPrefix}-kode-prodi`}
                     type="text"
                     required
                     data-testid="prodi-form-kode"
@@ -466,8 +548,11 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{prodiLabels.labelNama}</label>
+                <label htmlFor={`${formIdPrefix}-nama`} className="mb-1 block font-semibold">
+                  {prodiLabels.labelNama}
+                </label>
                 <input
+                  id={`${formIdPrefix}-nama`}
                   type="text"
                   required
                   data-testid="prodi-form-nama"
@@ -477,8 +562,11 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold">{prodiLabels.labelInstrumen}</label>
+                <label htmlFor={`${formIdPrefix}-instrumen`} className="mb-1 block font-semibold">
+                  {prodiLabels.labelInstrumen}
+                </label>
                 <input
+                  id={`${formIdPrefix}-instrumen`}
                   type="text"
                   required
                   data-testid="prodi-form-instrumen"
@@ -558,6 +646,51 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
               </button>
             </div>
           </form>
+        ) : null}
+      </dialog>
+
+      {/* Dialog Konfirmasi Nonaktifkan Prodi */}
+      <dialog
+        ref={deactivateDialogRef}
+        aria-labelledby={deactivateTitleId}
+        data-testid="prodi-deactivate-dialog"
+        {...({ closedby: "any" } as Record<string, string>)}
+        className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl"
+      >
+        {deactivateTarget ? (
+          <div className="flex flex-col">
+            <div className="border-b border-[var(--border)] px-5 py-4">
+              <h2 id={deactivateTitleId} className="text-sm font-bold text-[var(--text)]">
+                Konfirmasi Nonaktifkan Program Studi — {deactivateTarget.nama}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+                Program Studi yang dinonaktifkan sementara tidak tampil dalam pilihan aktif hingga
+                Anda mengaktifkannya kembali. Riwayat dokumen tetap tersimpan aman.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-5 py-4">
+              <button
+                type="button"
+                onClick={() => deactivateDialogRef.current?.close()}
+                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
+              >
+                {prodiLabels.cancelButton}
+              </button>
+              <button
+                type="button"
+                disabled={updatingProdiId === deactivateTarget.prodiId}
+                data-testid="prodi-deactivate-confirm-submit"
+                onClick={() => {
+                  const target = deactivateTarget;
+                  deactivateDialogRef.current?.close();
+                  void handleToggleProdi(target);
+                }}
+                className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--status-revision-dot)] px-4 text-xs font-bold text-white"
+              >
+                Ya, Nonaktifkan
+              </button>
+            </div>
+          </div>
         ) : null}
       </dialog>
 

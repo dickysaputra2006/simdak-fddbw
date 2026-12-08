@@ -13,7 +13,7 @@ import {
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import type { SystemHealthSnapshot } from "@/features/settings/system-health";
-import { apiFetchJson } from "@/lib/api-client";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { formatDateTimeWib } from "@/lib/format";
 
 export interface AdminSystemHealthCardProps {
@@ -23,22 +23,31 @@ export interface AdminSystemHealthCardProps {
 export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardProps) {
   const [health, setHealth] = useState<SystemHealthSnapshot>(initialHealth);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   const handleRefreshHealth = async () => {
     if (refreshing) {
       return;
     }
     setRefreshing(true);
+    setRefreshError(null);
     try {
       const data = await apiFetchJson<{ health?: SystemHealthSnapshot }>(
         "/api/admin/health?refresh=1",
-        { cache: "no-store" },
+        {
+          cache: "no-store",
+          fallbackError: "Gagal memeriksa status kesehatan sistem.",
+        },
       );
       if (data.health) {
         setHealth(data.health);
       }
-    } catch {
-      // Sesi 401 ditangani otomatis oleh apiFetchJson
+    } catch (err) {
+      setRefreshError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memeriksa kesehatan sistem.",
+      );
     } finally {
       setRefreshing(false);
     }
@@ -80,6 +89,15 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {refreshError ? (
+          <p
+            role="alert"
+            data-testid="system-health-error"
+            className="rounded-xl bg-[var(--status-revision-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--status-revision-fg)]"
+          >
+            {refreshError}
+          </p>
+        ) : null}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {/* 1. Koneksi Google Drive & Sheets */}
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-xs">
