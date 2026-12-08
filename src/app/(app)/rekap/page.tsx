@@ -26,11 +26,16 @@ export default async function RekapPage({ searchParams }: RekapPageProps) {
   const repo = getDocumentRepository();
   const prodiList = await repo.listProdi();
 
+  const isProdiScoped = user.role === "OPERATOR_PRODI";
+  const ownProdiId = user.prodiId ?? "TI";
   const requestedProdiId = resolvedSearch.prodiId?.trim();
-  const matchedRequested = requestedProdiId
-    ? prodiList.find((p) => p.prodiId.toUpperCase() === requestedProdiId.toUpperCase() && p.aktif)
-    : undefined;
-  const fallbackProdiId = user.prodiId ?? "TI";
+  const matchedRequested =
+    !isProdiScoped && requestedProdiId
+      ? prodiList.find((p) => p.prodiId.toUpperCase() === requestedProdiId.toUpperCase() && p.aktif)
+      : undefined;
+  const fallbackProdiId = isProdiScoped
+    ? ownProdiId
+    : (user.prodiId ?? prodiList.find((p) => p.aktif)?.prodiId ?? "TI");
   const prodiId = matchedRequested?.prodiId ?? fallbackProdiId;
 
   const decision = authorize(user, "EXPORT_REPORT", { prodiId });
@@ -43,16 +48,20 @@ export default async function RekapPage({ searchParams }: RekapPageProps) {
     repo.listCriteriaStats(prodiId),
   ]);
 
-  const activeProdi = prodiList.find((p) => p.prodiId === prodiId) ?? prodiList[0]!;
+  const activeProdi =
+    prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase()) ?? prodiList[0]!;
+  const visibleProdiList = isProdiScoped ? [activeProdi] : prodiList;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+    <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
       <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.rekap }]} />
       <RekapClient
-        prodiList={prodiList}
+        prodiList={visibleProdiList}
         activeProdi={activeProdi}
         stats={stats}
         criteriaStats={criteriaStats}
+        canSelectProdi={!isProdiScoped}
+        canExportAll={!isProdiScoped}
       />
     </div>
   );

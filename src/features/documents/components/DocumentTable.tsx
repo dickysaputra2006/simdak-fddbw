@@ -14,12 +14,15 @@ import {
   Upload,
 } from "lucide-react";
 import { canPerform, isAuthenticatedUser } from "@/lib/authz/authorize";
+import { hasSideAlreadyVoted } from "@/features/verification/rules";
 import {
   DOC_STATUSES,
   type Doc,
   type DocStatus,
   type Kriteria,
+  type Prodi,
   type Subkriteria,
+  type VerificationVote,
 } from "@/lib/domain/types";
 import { formatDateTimeWib } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -40,11 +43,37 @@ export interface DocumentTableProps {
   initialQuery?: string;
   controlledStatus?: DocStatus | "ALL";
   onStatusChange?: (status: DocStatus | "ALL") => void;
+  votesByDocId?: Readonly<Record<string, readonly VerificationVote[]>>;
+  prodiList?: readonly Prodi[];
+  pageSize?: number;
+  stickyToolbar?: boolean;
   heading?: string;
   description?: string;
 }
 
-const PAGE_SIZE = 25;
+function renderSuperAdminSideVoteLine(
+  sideLabel: string,
+  vote: VerificationVote | undefined,
+): { text: string; className: string } {
+  if (vote?.keputusan === "SETUJU") {
+    return {
+      text: `${sideLabel}: ${STRINGS_ID.documentTable.superAdminVoteApproved} (${vote.userNama})`,
+      className: "text-[var(--status-approved-fg)]",
+    };
+  }
+  if (vote?.keputusan === "TOLAK") {
+    return {
+      text: `${sideLabel}: ${STRINGS_ID.documentTable.superAdminVoteRejected} (${vote.userNama})`,
+      className: "text-[var(--status-revision-fg)]",
+    };
+  }
+  return {
+    text: `${sideLabel}: ${STRINGS_ID.documentTable.superAdminVotePending}`,
+    className: "text-[var(--text-muted)]",
+  };
+}
+
+const DEFAULT_PAGE_SIZE = 25;
 
 export function DocumentTable({
   prodiId = "TI",
@@ -56,6 +85,10 @@ export function DocumentTable({
   initialQuery = "",
   controlledStatus,
   onStatusChange,
+  votesByDocId,
+  prodiList,
+  pageSize = DEFAULT_PAGE_SIZE,
+  stickyToolbar = false,
   heading,
   description,
 }: DocumentTableProps) {
@@ -68,7 +101,11 @@ export function DocumentTable({
 
   const [createdDocs, setCreatedDocs] = useState<Doc[]>([]);
   const [overriddenDocs, setOverriddenDocs] = useState<Record<string, Doc>>({});
+  const [overriddenVotes, setOverriddenVotes] = useState<
+    Record<string, readonly VerificationVote[]>
+  >({});
   const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [selectedProdiId, setSelectedProdiId] = useState<string>("ALL");
   const [selectedCriterion, setSelectedCriterion] = useState<string>(initialCriterion);
   const [selectedStatus, setSelectedStatus] = useState<DocStatus | "ALL">(initialStatus);
   const [currentPage, setCurrentPage] = useState(1);
@@ -102,10 +139,23 @@ export function DocumentTable({
     return map;
   }, [subcriteria]);
 
+  const prodiNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (prodiList) {
+      for (const item of prodiList) {
+        map.set(item.prodiId, item.nama);
+      }
+    }
+    return map;
+  }, [prodiList]);
+
   const filteredDocuments = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return [...documents]
       .filter((doc) => {
+        if (selectedProdiId !== "ALL" && doc.prodiId !== selectedProdiId) {
+          return false;
+        }
         if (selectedCriterion !== "ALL" && doc.kriteriaId !== selectedCriterion) {
           return false;
         }
@@ -121,19 +171,23 @@ export function DocumentTable({
         return true;
       })
       .sort((a, b) => a.docId.localeCompare(b.docId));
-  }, [documents, searchQuery, selectedCriterion, effectiveStatus]);
+  }, [documents, searchQuery, selectedProdiId, selectedCriterion, effectiveStatus]);
 
   const totalItems = filteredDocuments.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * PAGE_SIZE;
-  const paginatedDocuments = filteredDocuments.slice(startIndex, startIndex + PAGE_SIZE);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedDocuments = filteredDocuments.slice(startIndex, startIndex + pageSize);
 
   const hasActiveFilter =
-    searchQuery.trim().length > 0 || selectedCriterion !== "ALL" || effectiveStatus !== "ALL";
+    searchQuery.trim().length > 0 ||
+    selectedProdiId !== "ALL" ||
+    selectedCriterion !== "ALL" ||
+    effectiveStatus !== "ALL";
 
   const handleResetFilters = () => {
     setSearchQuery("");
+    setSelectedProdiId("ALL");
     setSelectedCriterion("ALL");
     setSelectedStatus("ALL");
     onStatusChange?.("ALL");
@@ -166,7 +220,13 @@ export function DocumentTable({
       data-testid="document-table-section"
     >
       {/* Header & Search Controls */}
-      <div className="border-b border-[var(--border)] p-4 sm:p-5">
+      <div
+        className={`border-b border-[var(--border)] p-4 sm:p-5 ${
+          stickyToolbar
+            ? "sticky top-[60px] z-10 rounded-t-xl bg-[var(--surface)]/95 backdrop-blur-xs md:top-[64px]"
+            : ""
+        }`}
+      >
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 id={captionId} className="text-base font-bold text-[var(--text)]">
@@ -179,7 +239,7 @@ export function DocumentTable({
               {STRINGS_ID.documentTable.showingPrefix}{" "}
               <strong className="font-semibold text-[var(--text)]">
                 {totalItems === 0 ? 0 : startIndex + 1}–
-                {Math.min(startIndex + PAGE_SIZE, totalItems)}
+                {Math.min(startIndex + pageSize, totalItems)}
               </strong>{" "}
               {STRINGS_ID.documentTable.showingOf}{" "}
               <strong className="font-semibold text-[var(--text)]">{totalItems}</strong>{" "}
@@ -295,6 +355,52 @@ export function DocumentTable({
             </div>
           </div>
         </search>
+
+        {prodiList && prodiList.length > 0 ? (
+          <div
+            data-testid="prodi-filter-bar"
+            className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/70 pt-3"
+          >
+            <button
+              type="button"
+              aria-pressed={selectedProdiId === "ALL"}
+              onClick={() => {
+                setSelectedProdiId("ALL");
+                setCurrentPage(1);
+              }}
+              data-testid="prodi-filter-ALL"
+              className={`inline-flex min-h-9 items-center rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
+                selectedProdiId === "ALL"
+                  ? "border-[var(--brand-900)] bg-[var(--brand-900)] text-white"
+                  : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              Semua
+            </button>
+            {prodiList.map((prodi) => {
+              const isSelected = selectedProdiId === prodi.prodiId;
+              return (
+                <button
+                  key={prodi.prodiId}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedProdiId(prodi.prodiId);
+                    setCurrentPage(1);
+                  }}
+                  data-testid={`prodi-filter-${prodi.prodiId}`}
+                  className={`inline-flex min-h-9 items-center rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? "border-[var(--brand-900)] bg-[var(--brand-900)] text-white"
+                      : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:border-[var(--brand-700)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {prodi.nama}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       {/* Table or Empty State */}
@@ -369,6 +475,11 @@ export function DocumentTable({
 
                 const subName = subcriteriaNameMap.get(doc.subkriteriaId);
                 const subDisplay = subName ? `${doc.subkriteriaId} ${subName}` : doc.subkriteriaId;
+                const rowVotes = overriddenVotes[doc.docId] ?? votesByDocId?.[doc.docId] ?? [];
+                const hasSideVotedOnRow =
+                  doc.status === "MENUNGGU_VERIFIKASI" && hasSideAlreadyVoted(rowVotes, user.role);
+                const rowProdiName =
+                  prodiList && prodiList.length > 0 ? prodiNameMap.get(doc.prodiId) : undefined;
 
                 return (
                   <tr
@@ -394,13 +505,46 @@ export function DocumentTable({
                       >
                         {doc.namaDokumen}
                       </Link>
+                      {rowProdiName ? (
+                        <p className="mt-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                          {rowProdiName}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 font-semibold whitespace-nowrap text-[var(--text)]">
                       {doc.kriteriaId}
                     </td>
                     <td className="px-4 py-3 text-xs text-[var(--text-muted)]">{subDisplay}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <StatusBadge status={doc.status} />
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusBadge status={doc.status} />
+                        {user.role === "SUPER_ADMIN" &&
+                        doc.status === "MENUNGGU_VERIFIKASI" &&
+                        votesByDocId
+                          ? (() => {
+                              const votes = rowVotes;
+                              const pimpinanLine = renderSuperAdminSideVoteLine(
+                                STRINGS_ID.documentTable.superAdminSidePimpinan,
+                                votes.find((v) => v.sisi === "PIMPINAN"),
+                              );
+                              const lpmLine = renderSuperAdminSideVoteLine(
+                                STRINGS_ID.documentTable.superAdminSideLpm,
+                                votes.find((v) => v.sisi === "LPM"),
+                              );
+                              return (
+                                <div
+                                  data-testid={`superadmin-votes-${doc.docId}`}
+                                  className="flex flex-col gap-0.5 text-[11px] leading-tight font-semibold"
+                                >
+                                  <span className={pimpinanLine.className}>
+                                    {pimpinanLine.text}
+                                  </span>
+                                  <span className={lpmLine.className}>{lpmLine.text}</span>
+                                </div>
+                              );
+                            })()
+                          : null}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-center text-xs font-semibold tabular-nums text-[var(--text)]">
                       {doc.versiTerkini && doc.versiTerkini !== "-"
@@ -439,12 +583,17 @@ export function DocumentTable({
                         {canVerifyApprove && (
                           <button
                             type="button"
+                            disabled={hasSideVotedOnRow}
                             onClick={() => setVerifyTargetDoc(doc)}
                             data-testid={`quick-verify-${doc.docId}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-700)]"
+                            className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-700)] disabled:cursor-not-allowed disabled:border disabled:border-[var(--border)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
                           >
                             <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            <span>{STRINGS_ID.documentTable.actionVerify}</span>
+                            <span>
+                              {hasSideVotedOnRow
+                                ? STRINGS_ID.documentTable.actionAlreadyVerified
+                                : STRINGS_ID.documentTable.actionVerify}
+                            </span>
                           </button>
                         )}
                         <Link
@@ -535,6 +684,10 @@ export function DocumentTable({
             setOverriddenDocs((prev) => ({
               ...prev,
               [updatedDetail.doc.docId]: updatedDetail.doc,
+            }));
+            setOverriddenVotes((prev) => ({
+              ...prev,
+              [updatedDetail.doc.docId]: updatedDetail.verifications ?? [],
             }));
             setVerifyTargetDoc(null);
             router.refresh();

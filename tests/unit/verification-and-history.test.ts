@@ -4,6 +4,8 @@ import { getDocumentRepository } from "@/lib/repository";
 import {
   listUploadHistory,
   listVerificationHistory,
+  listVotesForDocuments,
+  maskVotesForViewer,
   recordUploadHistory,
   recordVerificationHistory,
 } from "@/features/governance/store";
@@ -12,6 +14,7 @@ import {
   computeTwoSidedStatus,
   getVerificationSideForRole,
   hasCrossSideSameUserConflict,
+  hasSideAlreadyVoted,
 } from "@/features/verification/rules";
 
 describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, & Riwayat Append-Only", () => {
@@ -315,5 +318,92 @@ describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, & Riwayat Append-Only", (
     });
     expect(verifFiltered).toHaveLength(1);
     expect(verifFiltered[0]?.sisi).toBe("LPM");
+  });
+
+  it("listVotesForDocuments mengembalikan peta suara aktif per docId dan melewati dokumen tanpa versi terkini", async () => {
+    const repo = getDocumentRepository();
+
+    const afterV1 = await repo.createVersion(
+      "DOC-TI-007",
+      {
+        namaBerkas: "SK_v1.pdf",
+        mimeType: "application/pdf",
+        ukuranByte: 2048,
+        deskripsi: "Berkas versi 1",
+        contentBytes: new Uint8Array(Buffer.from("%PDF-1.4 v1")),
+      },
+      DEMO_USERS.OPERATOR_PRODI,
+      1,
+    );
+
+    await repo.transition(
+      "DOC-TI-007",
+      "APPROVE",
+      DEMO_USERS.WADEK,
+      "Sudah lengkap dari sisi pimpinan.",
+      afterV1.rowVersion,
+    );
+
+    const detailV1 = await repo.getDocument("DOC-TI-007");
+    const docEmpty = await repo.getDocument("DOC-TI-008");
+
+    const votesByDocId = await listVotesForDocuments([
+      {
+        docId: "DOC-TI-007",
+        currentVersionId: detailV1?.doc.currentVersionId,
+      },
+      {
+        docId: docEmpty?.doc.docId ?? "DOC-TI-008",
+        currentVersionId: docEmpty?.doc.currentVersionId,
+      },
+    ]);
+
+    expect(votesByDocId["DOC-TI-007"]).toHaveLength(1);
+    expect(votesByDocId["DOC-TI-007"]?.[0]?.sisi).toBe("PIMPINAN");
+    expect(votesByDocId["DOC-TI-007"]?.[0]?.userNama).toBe(DEMO_USERS.WADEK.nama);
+    expect(votesByDocId["DOC-TI-008"]).toBeUndefined();
+
+    const maskedForDekan = maskVotesForViewer(votesByDocId, "DEKAN");
+    expect(maskedForDekan["DOC-TI-007"]?.[0]?.userNama).toBe("");
+    expect(maskedForDekan["DOC-TI-007"]?.[0]?.sisi).toBe("PIMPINAN");
+
+    const unmaskedForAdmin = maskVotesForViewer(votesByDocId, "SUPER_ADMIN");
+    expect(unmaskedForAdmin["DOC-TI-007"]?.[0]?.userNama).toBe(DEMO_USERS.WADEK.nama);
+  });
+
+  it("menolak verifikasi ganda dari sisi yang sama (Wadek ACC -> Dekan ditolak) dan mendeteksi status sisi pada hasSideAlreadyVoted", async () => {
+    const repo = getDocumentRepository();
+
+    const afterV1 = await repo.createVersion(
+      "DOC-TI-007",
+      {
+        namaBerkas: "SK_v1.pdf",
+        mimeType: "application/pdf",
+        ukuranByte: 4096,
+        deskripsi: "Berkas versi 1",
+        contentBytes: new Uint8Array(Buffer.from("%PDF-1.4 v1")),
+      },
+      DEMO_USERS.OPERATOR_PRODI,
+      1,
+    );
+
+    const afterWadek = await repo.transition(
+      "DOC-TI-007",
+      "APPROVE",
+      DEMO_USERS.WADEK,
+      "Disetujui oleh Wadek.",
+      afterV1.rowVersion,
+    );
+
+    const detail = await repo.getDocument("DOC-TI-007");
+    const activeVotes = detail?.verifications ?? [];
+    expect(hasSideAlreadyVoted(activeVotes, "WADEK")).toBe(true);
+    expect(hasSideAlreadyVoted(activeVotes, "DEKAN")).toBe(true);
+    expect(hasSideAlreadyVoted(activeVotes, "LPM")).toBe(false);
+
+    // Dekan berada di sisi PIMPINAN yang sama dengan Wadek, sehingga verifikasi ulang ditolak server
+    await expect(
+      repo.transition("DOC-TI-007", "APPROVE", DEMO_USERS.DEKAN, "", afterWadek.rowVersion),
+    ).rejects.toThrow("Sisi Pimpinan");
   });
 });

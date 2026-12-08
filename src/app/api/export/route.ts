@@ -18,12 +18,15 @@ import {
 import { formatDateTimeCsvWib } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
 
-function formatVoteSummary(vote: VerificationVote | undefined): string {
+function formatVoteSummary(
+  vote: VerificationVote | undefined,
+  includeVerifierName: boolean,
+): string {
   if (!vote) {
     return "-";
   }
   const decisionLabel = vote.keputusan === "SETUJU" ? "Setuju" : "Tolak";
-  return `${vote.userNama} (${decisionLabel})`;
+  return includeVerifierName ? `${vote.userNama} (${decisionLabel})` : decisionLabel;
 }
 
 export async function GET(request: Request) {
@@ -113,6 +116,7 @@ export async function GET(request: Request) {
       const pimpinanVote = detail?.verifications?.find((v) => v.sisi === "PIMPINAN");
       const lpmVote = detail?.verifications?.find((v) => v.sisi === "LPM");
 
+      const includeVerifierName = user.role === "SUPER_ADMIN";
       const row: CsvExportRow = {
         prodiNama: prodi.nama,
         kriteriaUrutan: crit?.urutan ?? 999,
@@ -123,8 +127,8 @@ export async function GET(request: Request) {
         diunggahOleh: latestVersion?.diunggahOleh,
         tanggalUpload: formatDateTimeCsvWib(latestVersion?.diunggahPada ?? doc.diperbaruiPada),
         statusLabel: STRINGS_ID.status[doc.status],
-        verifikatorPimpinan: formatVoteSummary(pimpinanVote),
-        verifikatorLpm: formatVoteSummary(lpmVote),
+        verifikatorPimpinan: formatVoteSummary(pimpinanVote, includeVerifierName),
+        verifikatorLpm: formatVoteSummary(lpmVote, includeVerifierName),
         catatan: latestNote?.isi,
       };
       rows.push(row);

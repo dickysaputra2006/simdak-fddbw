@@ -170,7 +170,10 @@ export default async function PengaturanPage() {
   );
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5" data-testid="pengaturan-page">
+    <div
+      className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-5"
+      data-testid="pengaturan-page"
+    >
       <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.pengaturan }]} />
       <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--text)]">
         <Settings aria-hidden="true" className="h-5 w-5 text-[var(--brand-700)]" />

@@ -186,6 +186,51 @@ export async function getVotesForVersion(
   return list.map((item) => ({ ...item }));
 }
 
+export async function listVotesForDocuments(
+  docs: ReadonlyArray<{ docId: string; currentVersionId?: string | null }>,
+): Promise<Record<string, VerificationVote[]>> {
+  const targets = docs.filter(
+    (item): item is { docId: string; currentVersionId: string } =>
+      typeof item.currentVersionId === "string" && item.currentVersionId.trim().length > 0,
+  );
+  if (targets.length === 0) {
+    return {};
+  }
+
+  const entries = await Promise.all(
+    targets.map(async (item) => {
+      const votes = await getVotesForVersion(item.docId, item.currentVersionId);
+      return [item.docId, votes] as const;
+    }),
+  );
+
+  const result: Record<string, VerificationVote[]> = {};
+  for (const [docId, votes] of entries) {
+    if (votes.length > 0) {
+      result[docId] = votes;
+    }
+  }
+  return result;
+}
+
+/**
+ * Menyembunyikan identitas pribadi penilai (userId/userNama) untuk peran selain SUPER_ADMIN,
+ * sambil tetap mempertahankan status sisi & waktu keputusan untuk kebutuhan UI.
+ */
+export function maskVotesForViewer(
+  votesByDocId: Readonly<Record<string, readonly VerificationVote[]>>,
+  viewerRole: Role,
+): Record<string, VerificationVote[]> {
+  const includeIdentity = viewerRole === "SUPER_ADMIN";
+  const masked: Record<string, VerificationVote[]> = {};
+  for (const [docId, votes] of Object.entries(votesByDocId)) {
+    masked[docId] = votes.map((vote) =>
+      includeIdentity ? { ...vote } : { ...vote, userId: "", userNama: "" },
+    );
+  }
+  return masked;
+}
+
 export async function upsertVerificationVote(input: {
   docId: string;
   versionId: string;
@@ -608,6 +653,18 @@ export async function applyTwoSidedVerificationVote(params: {
     return {
       ok: false,
       error: "Satu akun tidak diperbolehkan mewakili sisi Pimpinan dan LPM secara bersamaan.",
+    };
+  }
+
+  if (
+    action !== "REVOKE_APPROVAL" &&
+    doc.status === "MENUNGGU_VERIFIKASI" &&
+    existingVotes.some((vote) => vote.sisi === sisi)
+  ) {
+    const sideName = sisi === "PIMPINAN" ? "Pimpinan (Dekan / Wakil Dekan)" : "LPM";
+    return {
+      ok: false,
+      error: `Sisi ${sideName} sudah memberikan keputusan verifikasi pada versi dokumen ini.`,
     };
   }
 

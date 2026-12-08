@@ -411,9 +411,16 @@ test.describe("Tahap 3 — Daftar Dokumen, Detail DOC-TI-003, Rekapitulasi, dan 
     await expect(page.getByTestId("detail-doc-id")).toHaveText("DOC-TI-007");
     await expect(page.getByTestId("document-detail-view")).toContainText("Belum Diunggah");
 
-    // Langkah 4a: Operator mengunggah versi pertama (v1)
+    // Langkah 4a: Operator mengunggah versi pertama (v1) — pastikan tombol unggah terkunci sebelum memilih berkas nyata
     await page.getByTestId("btn-upload-version").click();
     await expect(page.getByTestId("upload-dialog")).toBeVisible();
+    await expect(page.getByTestId("upload-submit-button")).toBeDisabled();
+    await page.getByTestId("upload-file-input").setInputFiles({
+      name: "DOC-TI-007_v1_bukti.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n% SIMDAK E2E v1 test file\n"),
+    });
+    await expect(page.getByTestId("upload-submit-button")).toBeEnabled();
     await page.getByTestId("upload-submit-button").click();
     await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
     await expect(page.locator('[data-meta-row="versi"]')).toContainText("v1");
@@ -447,6 +454,11 @@ test.describe("Tahap 3 — Daftar Dokumen, Detail DOC-TI-003, Rekapitulasi, dan 
 
     await page.getByTestId("btn-upload-version").click();
     await expect(page.getByTestId("upload-dialog")).toBeVisible();
+    await page.getByTestId("upload-file-input").setInputFiles({
+      name: "DOC-TI-007_v2_revisi.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n% SIMDAK E2E v2 revision test file\n"),
+    });
     await page
       .getByTestId("upload-dialog")
       .locator('textarea[name="replyNote"]')
@@ -938,6 +950,11 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
     // 1. Operator unggah v1 pada DOC-TI-007
     await page.goto("/dokumen/DOC-TI-007");
     await page.getByTestId("btn-upload-version").click();
+    await page.getByTestId("upload-file-input").setInputFiles({
+      name: "DOC-TI-007_v1_governance.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n% SIMDAK governance v1\n"),
+    });
     await page.getByTestId("upload-submit-button").click();
     await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
 
@@ -965,6 +982,11 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
     await page.getByTestId(roleTriggerTestId).click();
     await page.getByTestId("role-option-OPERATOR_PRODI").click();
     await page.getByTestId("btn-upload-version").click();
+    await page.getByTestId("upload-file-input").setInputFiles({
+      name: "DOC-TI-007_v2_governance.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n% SIMDAK governance v2\n"),
+    });
     await page.getByTestId("upload-submit-button").click();
     await expect(page.locator('[data-meta-row="versi"]')).toContainText("v2");
     await expect(page.getByTestId("vote-card-PIMPINAN")).toContainText("Menunggu Keputusan");

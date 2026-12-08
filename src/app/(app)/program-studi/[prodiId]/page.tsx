@@ -8,6 +8,7 @@ import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { ForbiddenState } from "@/components/ui/StateViews";
 import { authorize } from "@/lib/authz/authorize";
 import { getServerCurrentUser } from "@/features/auth/session";
+import { listVotesForDocuments, maskVotesForViewer } from "@/features/governance/store";
 import { getDocumentRepository } from "@/lib/repository";
 import { findProdiById } from "@/features/master-data/prodi-catalog";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -52,10 +53,24 @@ export default async function ProdiDashboardPage({ params }: ProdiPageProps) {
       repository.listRecentActivity(prodi.prodiId, 10),
     ]);
 
+  const shouldLoadVotes =
+    user.role === "SUPER_ADMIN" ||
+    user.role === "DEKAN" ||
+    user.role === "WADEK" ||
+    user.role === "LPM";
+  const votesByDocId = shouldLoadVotes
+    ? maskVotesForViewer(
+        await listVotesForDocuments(
+          documentsPage.items.filter((doc) => doc.status === "MENUNGGU_VERIFIKASI"),
+        ),
+        user.role,
+      )
+    : undefined;
+
   const breadcrumbProdiLabel = prodi.nama.replace(/\s*\([^)]+\)$/, "");
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+    <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
       <div className="hidden md:block">
         <Breadcrumb
           items={[
@@ -88,6 +103,7 @@ export default async function ProdiDashboardPage({ params }: ProdiPageProps) {
         subcriteria={subcriteria}
         documents={documentsPage.items}
         recentActivity={recentActivity}
+        votesByDocId={votesByDocId}
       />
     </div>
   );

@@ -73,24 +73,31 @@ export async function POST(request: Request, context: RouteContext) {
       const rawReply = formData.get("replyNote");
       const rawRowVer = formData.get("expectedRowVersion");
 
-      if (uploadedEntry instanceof File && uploadedEntry.size > 0) {
-        const buffer = await uploadedEntry.arrayBuffer();
-        contentBytes = new Uint8Array(buffer);
-        namaBerkas =
-          typeof rawName === "string" && rawName.trim().length > 0
-            ? rawName.trim()
-            : uploadedEntry.name;
-        mimeType =
-          typeof rawMime === "string" && rawMime.trim().length > 0
-            ? rawMime.trim()
-            : uploadedEntry.type || undefined;
-        effectiveSize = contentBytes.byteLength;
-      } else {
-        namaBerkas = typeof rawName === "string" ? rawName.trim() : "";
-        mimeType =
-          typeof rawMime === "string" && rawMime.trim().length > 0 ? rawMime.trim() : undefined;
-        effectiveSize = Number(rawSize ?? 0);
+      if (!(uploadedEntry instanceof File) || uploadedEntry.size <= 0) {
+        return NextResponse.json(
+          { error: "Berkas dokumen wajib dipilih dan tidak boleh kosong." },
+          { status: 400 },
+        );
       }
+
+      const buffer = await uploadedEntry.arrayBuffer();
+      contentBytes = new Uint8Array(buffer);
+      if (contentBytes.byteLength <= 0) {
+        return NextResponse.json(
+          { error: "Berkas dokumen wajib dipilih dan tidak boleh kosong." },
+          { status: 400 },
+        );
+      }
+      namaBerkas =
+        typeof rawName === "string" && rawName.trim().length > 0
+          ? rawName.trim()
+          : uploadedEntry.name;
+      mimeType =
+        typeof rawMime === "string" && rawMime.trim().length > 0
+          ? rawMime.trim()
+          : uploadedEntry.type || undefined;
+      effectiveSize = contentBytes.byteLength;
+      void rawSize;
 
       deskripsi = typeof rawDesc === "string" ? rawDesc : "";
       replyNote =
@@ -128,12 +135,16 @@ export async function POST(request: Request, context: RouteContext) {
       contentBytes = new Uint8Array(Buffer.from(payload.contentBase64, "base64"));
     }
 
+    if (!contentBytes || contentBytes.byteLength <= 0) {
+      return NextResponse.json(
+        { error: "Berkas dokumen wajib dipilih dan tidak boleh kosong." },
+        { status: 400 },
+      );
+    }
+
     namaBerkas = payload.namaBerkas ?? "";
     mimeType = payload.mimeType;
-    effectiveSize =
-      contentBytes && contentBytes.byteLength > 0
-        ? contentBytes.byteLength
-        : Number(payload.ukuranByte ?? 0);
+    effectiveSize = contentBytes.byteLength;
     deskripsi = payload.deskripsi?.trim() ?? "";
     replyNote = payload.replyNote;
     expectedRowVersionRaw = payload.expectedRowVersion;

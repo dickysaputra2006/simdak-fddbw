@@ -33,6 +33,7 @@ import { NotesThread } from "@/features/documents/components/NotesThread";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { canPerform } from "@/lib/authz/authorize";
+import { getVerificationSideForRole, hasSideAlreadyVoted } from "@/features/verification/rules";
 import type { DocDetail, StatusAction, VerificationSide } from "@/lib/domain/types";
 import { formatDateTimeWib, formatFileSize } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -96,6 +97,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
 
   const { doc, prodi, kriteria, subkriteria, versions, notes, verifications = [] } = detail;
   const latestVersion = versions[versions.length - 1] ?? null;
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
 
   const canPreview = canPerform(user, "PREVIEW_FILE", {
     prodiId: doc.prodiId,
@@ -119,6 +121,10 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
     prodiId: doc.prodiId,
     docStatus: doc.status,
   });
+
+  const mySide = getVerificationSideForRole(user.role);
+  const hasMySideVoted =
+    doc.status === "MENUNGGU_VERIFIKASI" && hasSideAlreadyVoted(verifications, user.role);
 
   const canDeleteOrReset = canPerform(user, "DELETE_DOCUMENT_OR_VERIFICATION", {
     prodiId: doc.prodiId,
@@ -411,7 +417,8 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                   {vote ? (
                     <div className="text-[11px] text-[var(--text-muted)]">
                       <p className="font-medium text-[var(--text)]">
-                        {vote.userNama} &bull; {formatDateTimeWib(vote.diperbaruiPada)}
+                        {isSuperAdmin ? `${vote.userNama} • ` : `${badgeLabel} • `}
+                        {formatDateTimeWib(vote.diperbaruiPada)}
                       </p>
                       {vote.catatan ? (
                         <p className="mt-0.5 italic">&ldquo;{vote.catatan}&rdquo;</p>
@@ -421,7 +428,9 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                     <p className="text-[11px] text-[var(--text-muted)]">
                       {doc.status === "BELUM_DIUNGGAH"
                         ? STRINGS_ID.documentDetail.noVersionYet
-                        : STRINGS_ID.documentDetail.voteWaitingBadge}
+                        : isSuperAdmin
+                          ? `${STRINGS_ID.documentDetail.votePendingSide} (${STRINGS_ID.documentDetail.voteWaitingBadge})`
+                          : STRINGS_ID.documentDetail.voteWaitingBadge}
                     </p>
                   )}
                 </div>
@@ -588,26 +597,48 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
 
           {/* Tombol Keputusan Dekan: Setujui & Minta Revisi saat MENUNGGU_VERIFIKASI */}
           {canVerify && doc.status === "MENUNGGU_VERIFIKASI" ? (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                data-testid="btn-approve-doc"
-                onClick={() => openVerify("APPROVE")}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-700)] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[var(--brand-800)] sm:text-sm"
-              >
-                <CircleCheck aria-hidden="true" className="h-4 w-4" />
-                <span>{STRINGS_ID.documentDetail.btnApprove}</span>
-              </button>
+            <div className="space-y-2.5">
+              {hasMySideVoted ? (
+                <div
+                  data-testid="side-already-voted-badge"
+                  className="flex items-start gap-2 rounded-xl border border-[var(--status-approved-dot)]/30 bg-[var(--status-approved-bg)]/50 px-3.5 py-2.5 text-xs text-[var(--status-approved-fg)]"
+                >
+                  <CircleCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <p className="font-bold">
+                      {mySide === "PIMPINAN"
+                        ? STRINGS_ID.documentDetail.sideAlreadyVotedPimpinan
+                        : STRINGS_ID.documentDetail.sideAlreadyVotedLpm}
+                    </p>
+                    <p className="mt-0.5 text-[11px] opacity-90">
+                      {STRINGS_ID.documentDetail.sideAlreadyVotedHint}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={hasMySideVoted}
+                  data-testid="btn-approve-doc"
+                  onClick={() => openVerify("APPROVE")}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-700)] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                >
+                  <CircleCheck aria-hidden="true" className="h-4 w-4" />
+                  <span>{STRINGS_ID.documentDetail.btnApprove}</span>
+                </button>
 
-              <button
-                type="button"
-                data-testid="btn-request-revision"
-                onClick={() => openVerify("REQUEST_REVISION")}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--status-revision-dot)] bg-[var(--status-revision-bg)] px-4 py-2.5 text-xs font-bold text-[var(--status-revision-fg)] transition-opacity hover:opacity-90 sm:text-sm"
-              >
-                <RotateCcw aria-hidden="true" className="h-4 w-4" />
-                <span>{STRINGS_ID.documentDetail.btnRequestRevision}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={hasMySideVoted}
+                  data-testid="btn-request-revision"
+                  onClick={() => openVerify("REQUEST_REVISION")}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--status-revision-dot)] bg-[var(--status-revision-bg)] px-4 py-2.5 text-xs font-bold text-[var(--status-revision-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                >
+                  <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                  <span>{STRINGS_ID.documentDetail.btnRequestRevision}</span>
+                </button>
+              </div>
             </div>
           ) : null}
 

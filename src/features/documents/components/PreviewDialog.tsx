@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, ExternalLink, Eye, FileText, ShieldCheck, TriangleAlert, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SkeletonBlock } from "@/components/ui/StateViews";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -27,12 +27,33 @@ interface PreviewPayload {
   diunggahPadaLabel: string;
   deskripsi: string;
   streamUrl?: string;
+  downloadUrl?: string;
+}
+
+function subscribeAndroidDetection(): () => void {
+  return () => {};
+}
+
+function getAndroidOrNativeSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  const win = window as Window & {
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  return /Android/i.test(navigator.userAgent) || Boolean(win.Capacitor?.isNativePlatform?.());
 }
 
 export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: PreviewDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const requestKey = docId ? `${docId}::${versionNumber ?? "latest"}` : null;
+
+  const isAndroidOrNative = useSyncExternalStore(
+    subscribeAndroidDetection,
+    getAndroidOrNativeSnapshot,
+    () => false,
+  );
 
   const [result, setResult] = useState<{
     requestKey: string;
@@ -197,17 +218,50 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
 
                 {payload.streamUrl ? (
                   payload.mimeType === "application/pdf" ? (
-                    <div className="space-y-2">
-                      <iframe
-                        src={payload.streamUrl}
-                        title={`${STRINGS_ID.previewDialog.title} ${payload.namaBerkas}`}
-                        data-testid="preview-pdf-iframe"
-                        className="h-[46vh] w-full rounded-xl border border-[var(--border)] bg-white"
-                      />
-                      <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-                        {STRINGS_ID.previewDialog.androidPdfFallbackHint}
-                      </p>
-                    </div>
+                    isAndroidOrNative ? (
+                      <div
+                        data-testid="preview-android-card"
+                        className="space-y-3 rounded-xl border border-[var(--brand-700)]/30 bg-[var(--surface-subtle)] p-4 text-xs"
+                      >
+                        <p className="font-bold text-[var(--text)]">
+                          {payload.namaBerkas} (v{payload.nomorVersi} &bull; {payload.ukuranLabel})
+                        </p>
+                        <p className="leading-relaxed text-[var(--text-muted)]">
+                          {STRINGS_ID.previewDialog.androidPdfFallbackHint}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <a
+                            href={payload.streamUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-900)] px-4 py-2 text-xs font-bold text-white hover:bg-[var(--brand-800)]"
+                          >
+                            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                            <span>{STRINGS_ID.previewDialog.openExternalButton}</span>
+                          </a>
+                          <a
+                            href={payload.downloadUrl ?? `${payload.streamUrl}&download=1`}
+                            download={payload.namaBerkas}
+                            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--brand-700)] hover:bg-[var(--brand-100)]/40"
+                          >
+                            <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                            <span>{STRINGS_ID.previewDialog.downloadButton}</span>
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <iframe
+                          src={payload.streamUrl}
+                          title={`${STRINGS_ID.previewDialog.title} ${payload.namaBerkas}`}
+                          data-testid="preview-pdf-iframe"
+                          className="h-[46vh] w-full rounded-xl border border-[var(--border)] bg-white"
+                        />
+                        <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                          {STRINGS_ID.previewDialog.androidPdfFallbackHint}
+                        </p>
+                      </div>
+                    )
                   ) : (
                     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4 text-xs text-[var(--text-muted)]">
                       {STRINGS_ID.previewDialog.nonPdfNotice}
@@ -232,7 +286,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
                   <span>{STRINGS_ID.previewDialog.openExternalButton}</span>
                 </a>
                 <a
-                  href={payload.streamUrl}
+                  href={payload.downloadUrl ?? `${payload.streamUrl}&download=1`}
                   download={payload.namaBerkas}
                   target="_blank"
                   rel="noopener noreferrer"

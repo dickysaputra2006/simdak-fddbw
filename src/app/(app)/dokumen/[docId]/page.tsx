@@ -40,6 +40,18 @@ export default async function DokumenDetailPage({ params }: DocDetailPageProps) 
     return <ForbiddenState />;
   }
 
+  const maskedDetail =
+    user.role === "SUPER_ADMIN" || !detail.verifications
+      ? detail
+      : {
+          ...detail,
+          verifications: detail.verifications.map((vote) => ({
+            ...vote,
+            userId: "",
+            userNama: "",
+          })),
+        };
+
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
       <Breadcrumb
@@ -48,7 +60,7 @@ export default async function DokumenDetailPage({ params }: DocDetailPageProps) 
           { label: detail.doc.docId },
         ]}
       />
-      <DocumentDetailView initialDetail={detail} />
+      <DocumentDetailView initialDetail={maskedDetail} />
     </div>
   );
 }

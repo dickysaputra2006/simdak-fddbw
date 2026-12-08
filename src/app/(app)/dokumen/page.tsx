@@ -6,6 +6,7 @@ import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { ForbiddenState } from "@/components/ui/StateViews";
 import { authorize } from "@/lib/authz/authorize";
 import { getServerCurrentUser } from "@/features/auth/session";
+import { listVotesForDocuments, maskVotesForViewer } from "@/features/governance/store";
 import { getDocumentRepository } from "@/lib/repository";
 import { DOC_STATUSES, type DocStatus } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -47,6 +48,20 @@ export default async function DokumenPage({ searchParams }: DokumenPageProps) {
     repo.listSubcriteria(undefined, prodiId),
   ]);
 
+  const shouldLoadVotes =
+    user.role === "SUPER_ADMIN" ||
+    user.role === "DEKAN" ||
+    user.role === "WADEK" ||
+    user.role === "LPM";
+  const votesByDocId = shouldLoadVotes
+    ? maskVotesForViewer(
+        await listVotesForDocuments(
+          docsPage.items.filter((doc) => doc.status === "MENUNGGU_VERIFIKASI"),
+        ),
+        user.role,
+      )
+    : undefined;
+
   const rawStatus = resolvedSearchParams.status?.trim().toUpperCase();
   const initialStatus: DocStatus | "ALL" =
     rawStatus && (DOC_STATUSES as readonly string[]).includes(rawStatus)
@@ -66,7 +81,7 @@ export default async function DokumenPage({ searchParams }: DokumenPageProps) {
   const prodiDisplayName = resolvedProdi?.nama ?? prodiId;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+    <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.dokumenSaya }]} />
         <Link
@@ -86,6 +101,7 @@ export default async function DokumenPage({ searchParams }: DokumenPageProps) {
         initialCriterion={initialCriterion}
         initialStatus={initialStatus}
         initialQuery={initialQuery}
+        votesByDocId={votesByDocId}
         heading={`${STRINGS_ID.shellPages.dokumenTabTitle} — ${prodiDisplayName}`}
       />
     </div>

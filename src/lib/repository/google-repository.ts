@@ -15,7 +15,7 @@ import {
   recordUploadHistory,
   recordVerificationHistory,
 } from "@/features/governance/store";
-import { listProdiSections } from "@/features/master-data/master-store";
+import { listMasterProdi, listProdiSections } from "@/features/master-data/master-store";
 import { isMysqlConfigured } from "@/lib/db/mysql";
 import { getEffectiveGoogleConfigSync } from "@/features/settings/settings-store";
 import { DEMO_USERS } from "@/lib/domain/demo-users";
@@ -210,14 +210,23 @@ export class GoogleDocumentRepository implements DocumentRepository {
       prodiRows.length > 0
         ? prodiRows
             .filter((r) => Boolean(r[0]))
-            .map((r) => ({
-              prodiId: r[0]!,
-              kodeProdi: r[1] || "4",
-              nama: r[2] || r[0]!,
-              aktif: parseSheetBoolean(r[3]),
-              instrumenId: r[4] || instrumen.instrumenId,
-              driveFolderId: r[5] || undefined,
-            }))
+            .map((r) => {
+              const rawProdiId = r[0]!;
+              const rawNama = (r[2] || rawProdiId).trim();
+              const officialMatch = INITIAL_PRODI_LIST.find(
+                (item) => item.prodiId.toUpperCase() === rawProdiId.toUpperCase(),
+              );
+              const isPlaceholderName =
+                /\(Sementara\)/i.test(rawNama) || /^Program Studi Uji/i.test(rawNama);
+              return {
+                prodiId: rawProdiId,
+                kodeProdi: r[1] || officialMatch?.kodeProdi || "4",
+                nama: isPlaceholderName && officialMatch ? officialMatch.nama : rawNama,
+                aktif: parseSheetBoolean(r[3]),
+                instrumenId: r[4] || instrumen.instrumenId,
+                driveFolderId: r[5] || undefined,
+              };
+            })
         : INITIAL_PRODI_LIST.map((p) => ({ ...p }));
 
     const kriteriaRows = rawMap["Kriteria!A2:Z2000"] ?? [];
@@ -382,6 +391,14 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
   async listProdi(): Promise<Prodi[]> {
     const snap = await this.loadSnapshot();
+    const sheetProdiMap = new Map(snap.prodiList.map((p) => [p.prodiId.toUpperCase(), p] as const));
+    if (isMysqlConfigured()) {
+      const masterList = await listMasterProdi();
+      return masterList.map((p) => ({
+        ...p,
+        driveFolderId: p.driveFolderId ?? sheetProdiMap.get(p.prodiId.toUpperCase())?.driveFolderId,
+      }));
+    }
     return snap.prodiList.map((p) => ({ ...p }));
   }
 

@@ -62,3 +62,25 @@ export function hasCrossSideSameUserConflict(
     (vote) => vote.sisi !== targetSide && vote.userId.trim().toLowerCase() === normalizedUserId,
   );
 }
+
+/**
+ * Mengambil suara aktif milik sisi peran tertentu pada versi dokumen terkini.
+ * DEKAN dan WADEK berbagi sisi PIMPINAN; LPM memegang sisi LPM.
+ */
+export function getSideVoteForRole(
+  votes: readonly VerificationVote[],
+  role: Role,
+): VerificationVote | undefined {
+  const sisi = getVerificationSideForRole(role);
+  if (!sisi) {
+    return undefined;
+  }
+  return votes.find((vote) => vote.sisi === sisi);
+}
+
+/**
+ * Mengembalikan true apabila sisi peran pengguna sudah memberi keputusan pada versi dokumen terkini.
+ */
+export function hasSideAlreadyVoted(votes: readonly VerificationVote[], role: Role): boolean {
+  return Boolean(getSideVoteForRole(votes, role));
+}

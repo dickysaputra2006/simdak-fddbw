@@ -245,6 +245,17 @@ describe("Matriks Otorisasi Server & UI (src/lib/authz/authorize.ts — LAPORAN_
       },
     },
     {
+      description: "Export laporan semua Prodi (tanpa prodiId spesifik / ALL)",
+      action: "EXPORT_REPORT",
+      expectedByRole: {
+        OPERATOR_PRODI: false,
+        WADEK: true,
+        DEKAN: true,
+        LPM: true,
+        SUPER_ADMIN: true,
+      },
+    },
+    {
       description: "Kelola pengguna, kriteria, Prodi, dan Settings (hanya Super Admin)",
       action: "MANAGE_USERS_AND_PRODI",
       expectedByRole: {

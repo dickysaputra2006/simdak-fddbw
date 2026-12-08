@@ -31,7 +31,10 @@ export default async function ProgramStudiIndexPage() {
   );
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5" data-testid="program-studi-index-page">
+    <div
+      className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-5"
+      data-testid="program-studi-index-page"
+    >
       <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.programStudi }]} />
 
       <div className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xs">
@@ -48,7 +51,7 @@ export default async function ProgramStudiIndexPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {items.map(({ prodi, stats, canOpen }) => {
           const uploadFraction = `${formatInteger(stats.terunggah)} / ${formatInteger(stats.kebutuhan)}`;
           const approveFraction = `${formatInteger(stats.disetujui)} / ${formatInteger(stats.kebutuhan)}`;

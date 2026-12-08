@@ -2,6 +2,7 @@
 
 import { FileText, History, LayoutGrid, NotebookText } from "lucide-react";
 import { type ComponentType, type KeyboardEvent, useState } from "react";
+import { useRole } from "@/features/auth/components/RoleContext";
 import { CriteriaGrid } from "@/features/dashboard/components/CriteriaGrid";
 import { DocumentTable } from "@/features/documents/components/DocumentTable";
 import type {
@@ -11,8 +12,9 @@ import type {
   ProdiDashboardTabKey,
   Stats,
   Subkriteria,
+  VerificationVote,
 } from "@/lib/domain/types";
-import { formatInteger } from "@/lib/format";
+import { formatDateTimeWib, formatInteger } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface ProdiDashboardClientProps {
@@ -23,6 +25,7 @@ export interface ProdiDashboardClientProps {
   subcriteria: Subkriteria[];
   documents: Doc[];
   recentActivity: AuditLogEntry[];
+  votesByDocId?: Readonly<Record<string, readonly VerificationVote[]>>;
 }
 
 const TAB_ITEMS: ReadonlyArray<{
@@ -44,7 +47,10 @@ export function ProdiDashboardClient({
   subcriteria,
   documents,
   recentActivity,
+  votesByDocId,
 }: ProdiDashboardClientProps) {
+  const { user } = useRole();
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
   const [activeTab, setActiveTab] = useState<ProdiDashboardTabKey>("kriteria");
   const [selectedKriteriaId, setSelectedKriteriaId] = useState<string | null>(null);
 
@@ -139,6 +145,7 @@ export function ProdiDashboardClient({
             documents={documents}
             criteria={criteriaStats.map((item) => item.kriteria)}
             subcriteria={subcriteria}
+            votesByDocId={votesByDocId}
             heading={`${STRINGS_ID.shellPages.dokumenTabTitle} — ${prodiNama}`}
           />
         </div>
@@ -298,7 +305,8 @@ export function ProdiDashboardClient({
                       &bull; {item.aksi}
                     </p>
                     <p className="text-[var(--text-muted)]">
-                      {item.userId} &bull; {item.waktu}
+                      {isSuperAdmin ? `${item.userId} • ` : ""}
+                      {formatDateTimeWib(item.waktu)}
                     </p>
                   </div>
                   <span className="rounded-md bg-[var(--surface-subtle)] px-2 py-0.5 font-semibold text-[var(--text)]">

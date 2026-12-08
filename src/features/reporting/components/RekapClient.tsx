@@ -15,9 +15,18 @@ export interface RekapClientProps {
   activeProdi: Prodi;
   stats: Stats;
   criteriaStats: readonly CriterionStats[];
+  canSelectProdi: boolean;
+  canExportAll: boolean;
 }
 
-export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: RekapClientProps) {
+export function RekapClient({
+  prodiList,
+  activeProdi,
+  stats,
+  criteriaStats,
+  canSelectProdi,
+  canExportAll,
+}: RekapClientProps) {
   const router = useRouter();
   const prodiSelectId = useId();
   const progressLabelId = useId();
@@ -29,12 +38,13 @@ export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: Re
   };
 
   const exportReportHref = `/api/export?prodiId=${encodeURIComponent(activeProdi.prodiId)}&format=xlsx`;
+  const exportAllHref = "/api/export?prodiId=ALL&format=xlsx";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6" data-testid="rekap-view">
+    <div className="w-full space-y-6" data-testid="rekap-view">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Kartu utama grafik komposisi status dokumen */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
             {/* Header Bar */}
             <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3.5">
@@ -59,30 +69,39 @@ export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: Re
             </div>
 
             <div className="space-y-5 p-5">
-              {/* Program Studi Dropdown */}
+              {/* Program Studi Selector / Read-only Badge */}
               <div>
                 <label
-                  htmlFor={prodiSelectId}
+                  htmlFor={canSelectProdi ? prodiSelectId : undefined}
                   className="mb-1.5 block text-xs font-semibold text-[var(--text-muted)]"
                 >
                   {STRINGS_ID.rekapPage.prodiSelectLabel}
                 </label>
-                <select
-                  id={prodiSelectId}
-                  value={activeProdi.prodiId}
-                  onChange={(e) => {
-                    router.push(`/rekap?prodiId=${encodeURIComponent(e.target.value)}`);
-                  }}
-                  data-testid="rekap-prodi-select"
-                  className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text)]"
-                >
-                  {prodiList.map((p) => (
-                    <option key={p.prodiId} value={p.prodiId} disabled={!p.aktif}>
-                      {p.nama}
-                      {!p.aktif ? ` ${STRINGS_ID.rekapPage.inactiveProdiSuffix}` : ""}
-                    </option>
-                  ))}
-                </select>
+                {canSelectProdi ? (
+                  <select
+                    id={prodiSelectId}
+                    value={activeProdi.prodiId}
+                    onChange={(e) => {
+                      router.push(`/rekap?prodiId=${encodeURIComponent(e.target.value)}`);
+                    }}
+                    data-testid="rekap-prodi-select"
+                    className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text)]"
+                  >
+                    {prodiList.map((p) => (
+                      <option key={p.prodiId} value={p.prodiId} disabled={!p.aktif}>
+                        {p.nama}
+                        {!p.aktif ? ` ${STRINGS_ID.rekapPage.inactiveProdiSuffix}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div
+                    data-testid="rekap-prodi-locked"
+                    className="flex min-h-11 w-full items-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text)]"
+                  >
+                    {activeProdi.nama}
+                  </div>
+                )}
               </div>
 
               {/* Donut Chart + Legend */}
@@ -139,24 +158,39 @@ export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: Re
                 </div>
               </div>
 
-              {/* Tombol unduh laporan rekapitulasi Excel (.xlsx) */}
+              {/* Tombol unduh laporan rekapitulasi Excel (.xlsx) & Cetak PDF */}
               <div className="space-y-2 pt-1">
                 <a
                   href={exportReportHref}
                   download
                   data-testid="export-report-btn"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--brand-800)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-800)] transition-colors hover:bg-[var(--brand-100)] dark:border-[#6ee7b7] dark:text-[#6ee7b7]"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--brand-800)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-800)] transition-colors hover:bg-[var(--brand-100)] dark:border-[#6ee7b7] dark:text-[#6ee7b7]"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  <span>{STRINGS_ID.rekapPage.exportButton}</span>
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {canExportAll
+                      ? STRINGS_ID.rekapPage.exportSelectedProdiButton
+                      : STRINGS_ID.rekapPage.exportOwnProdiButton}
+                  </span>
                 </a>
+                {canExportAll ? (
+                  <a
+                    href={exportAllHref}
+                    download
+                    data-testid="export-all-report-btn"
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-800)] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[var(--brand-700)]"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{STRINGS_ID.rekapPage.exportAllProdiButton}</span>
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   onClick={handlePrintPdf}
                   data-testid="export-pdf-btn"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
                 >
-                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{STRINGS_ID.rekapPage.exportPdfButton}</span>
                 </button>
               </div>
@@ -166,7 +200,7 @@ export function RekapClient({ prodiList, activeProdi, stats, criteriaStats }: Re
 
         {/* Right Column: Criterion Breakdown Table (K1 - K9) */}
         {showCriteriaBreakdown && (
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div>

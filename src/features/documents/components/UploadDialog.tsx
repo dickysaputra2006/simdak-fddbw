@@ -29,7 +29,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [customFileName, setCustomFileName] = useState<string | null>(null);
-  const [fileSize, setFileSize] = useState(1_450_000);
+  const [fileSize, setFileSize] = useState(0);
   const [mimeType, setMimeType] = useState("application/pdf");
   const [customDescription, setCustomDescription] = useState<string | null>(null);
   const [replyNote, setReplyNote] = useState("");
@@ -78,7 +78,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
       dialog.returnValue = "";
       setSelectedFile(null);
       setCustomFileName(null);
-      setFileSize(1_450_000);
+      setFileSize(0);
       setMimeType("application/pdf");
       setCustomDescription(null);
       setReplyNote("");
@@ -93,16 +93,27 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0];
     if (!chosen) {
+      setSelectedFile(null);
+      setFileSize(0);
+      return;
+    }
+    if (chosen.size <= 0) {
+      setSelectedFile(null);
+      setFileSize(0);
+      setErrorMessage(STRINGS_ID.uploadDialog.fileMissingNotice);
       return;
     }
     setSelectedFile(chosen);
     setCustomFileName(chosen.name);
-    setFileSize(chosen.size > 0 ? chosen.size : 1024);
+    setFileSize(chosen.size);
     setMimeType(chosen.type || "");
     setErrorMessage(null);
   };
 
   const handleFileNameBlur = () => {
+    if (!selectedFile || selectedFile.size <= 0) {
+      return;
+    }
     const check = validateUploadedFileInput({
       namaBerkas: fileName,
       mimeType,
@@ -116,6 +127,11 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!doc || submitting) {
+      return;
+    }
+
+    if (!selectedFile || selectedFile.size <= 0) {
+      setErrorMessage(STRINGS_ID.uploadDialog.fileMissingNotice);
       return;
     }
 
@@ -216,7 +232,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
           </div>
 
           <div className="flex flex-col gap-4 p-5">
-            {/* Pemilih berkas opsional dari perangkat */}
+            {/* Pemilih berkas wajib dari perangkat */}
             <div>
               <label
                 htmlFor={fileInputId}
@@ -230,11 +246,23 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
                   id={fileInputId}
                   name="filePicker"
                   type="file"
+                  required
                   accept=".pdf,.docx,.xlsx"
                   onChange={handleFileChange}
+                  data-testid="upload-file-input"
                   className="w-full text-xs text-[var(--text-muted)] file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--brand-700)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
                 />
               </div>
+              <p
+                data-testid="upload-file-status"
+                className={`mt-1 text-[11px] font-medium ${
+                  selectedFile ? "text-[var(--status-approved-fg)]" : "text-[var(--text-muted)]"
+                }`}
+              >
+                {selectedFile
+                  ? `${STRINGS_ID.uploadDialog.selectedFilePrefix} ${selectedFile.name} (${formatFileSize(selectedFile.size)})`
+                  : STRINGS_ID.uploadDialog.noFileSelectedHint}
+              </p>
             </div>
 
             {/* Nama berkas (mengizinkan suntingan langsung untuk pengujian & penamaan standar) */}
@@ -338,9 +366,9 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !selectedFile || selectedFile.size <= 0}
               data-testid="upload-submit-button"
-              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--brand-700)] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[var(--brand-800)] disabled:opacity-60"
+              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--brand-700)] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting
                 ? STRINGS_ID.uploadDialog.submittingButton

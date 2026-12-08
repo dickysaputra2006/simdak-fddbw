@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { FacultyHomeView } from "@/features/dashboard/components/FacultyHomeView";
 import { HeroProdi } from "@/features/dashboard/components/HeroProdi";
 import { MobileDashboardView } from "@/features/dashboard/components/MobileDashboardView";
 import { ProdiDashboardClient } from "@/features/dashboard/components/ProdiDashboardClient";
@@ -8,9 +9,12 @@ import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { ForbiddenState } from "@/components/ui/StateViews";
 import { authorize } from "@/lib/authz/authorize";
 import { getServerCurrentUser } from "@/features/auth/session";
+import { listVotesForDocuments, maskVotesForViewer } from "@/features/governance/store";
 import { getDocumentRepository } from "@/lib/repository";
 import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
 import { STRINGS_ID } from "@/lib/strings.id";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: `Dashboard Program Studi | ${STRINGS_ID.app.shortName} — ${STRINGS_ID.app.fullName}`,
@@ -20,6 +24,62 @@ export default async function HomePage() {
   const user = await getServerCurrentUser();
   const repository = getDocumentRepository();
   const prodiList = await repository.listProdi();
+
+  const isFacultyWideRole =
+    user.role === "SUPER_ADMIN" ||
+    user.role === "DEKAN" ||
+    user.role === "WADEK" ||
+    user.role === "LPM";
+
+  if (isFacultyWideRole) {
+    const activeProdis = prodiList.filter((item) => item.aktif);
+    const prodiCards = await Promise.all(
+      activeProdis.map(async (item) => ({
+        prodi: item,
+        stats: await repository.stats({ prodiId: item.prodiId }),
+      })),
+    );
+
+    const docPages = await Promise.all(
+      activeProdis.map((item) =>
+        repository.listDocuments({ prodiId: item.prodiId, page: 1, pageSize: 500 }),
+      ),
+    );
+    const prodiNameMap = new Map(activeProdis.map((item) => [item.prodiId, item.nama]));
+    const allDocs = docPages.flatMap((page) => page.items);
+
+    const pendingDocs = allDocs.filter((doc) => doc.status === "MENUNGGU_VERIFIKASI");
+    const approvedDocs = allDocs
+      .filter((doc) => doc.status === "DISETUJUI")
+      .sort((a, b) => b.diperbaruiPada.localeCompare(a.diperbaruiPada))
+      .slice(0, 6);
+    const selectedDocs = [...pendingDocs, ...approvedDocs].slice(0, 24);
+
+    const maskedVotes = maskVotesForViewer(
+      await listVotesForDocuments(
+        selectedDocs.filter((doc) => doc.status === "MENUNGGU_VERIFIKASI"),
+      ),
+      user.role,
+    );
+
+    const verificationItems = selectedDocs.map((doc) => ({
+      doc,
+      prodiNama: prodiNameMap.get(doc.prodiId) ?? doc.prodiId,
+      votes: maskedVotes[doc.docId] ?? [],
+    }));
+
+    return (
+      <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
+        <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.programStudi }]} />
+        <FacultyHomeView
+          userRole={user.role}
+          prodiCards={prodiCards}
+          verificationItems={verificationItems}
+        />
+      </div>
+    );
+  }
+
   const targetProdiId = user.prodiId ?? DEFAULT_ACTIVE_PRODI_ID;
   const prodi =
     prodiList.find((item) => item.prodiId.toUpperCase() === targetProdiId.toUpperCase()) ??
@@ -48,7 +108,7 @@ export default async function HomePage() {
   const breadcrumbProdiLabel = prodi.nama.replace(/\s*\([^)]+\)$/, "");
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+    <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
       <div className="hidden md:block">
         <Breadcrumb
           items={[

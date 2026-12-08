@@ -3,7 +3,15 @@
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { DocumentTable } from "@/features/documents/components/DocumentTable";
-import type { Doc, DocStatus, Kriteria, Stats, Subkriteria } from "@/lib/domain/types";
+import type {
+  Doc,
+  DocStatus,
+  Kriteria,
+  Prodi,
+  Stats,
+  Subkriteria,
+  VerificationVote,
+} from "@/lib/domain/types";
 import { formatInteger } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -11,16 +19,20 @@ export interface VerifikasiQueueClientProps {
   documents: readonly Doc[];
   criteria: readonly Kriteria[];
   subcriteria: readonly Subkriteria[];
+  prodiList: readonly Prodi[];
   stats: Stats;
   subtitle: string;
+  votesByDocId?: Readonly<Record<string, readonly VerificationVote[]>>;
 }
 
 export function VerifikasiQueueClient({
   documents,
   criteria,
   subcriteria,
+  prodiList,
   stats,
   subtitle,
+  votesByDocId,
 }: VerifikasiQueueClientProps) {
   const [activeStatus, setActiveStatus] = useState<DocStatus | "ALL">("MENUNGGU_VERIFIKASI");
 
@@ -102,9 +114,13 @@ export function VerifikasiQueueClient({
         documents={documents}
         criteria={criteria}
         subcriteria={subcriteria}
+        prodiList={prodiList}
+        pageSize={10}
+        stickyToolbar
         initialStatus="MENUNGGU_VERIFIKASI"
         controlledStatus={activeStatus}
         onStatusChange={setActiveStatus}
+        votesByDocId={votesByDocId}
         heading={STRINGS_ID.verifikasiPage.heading}
         description={subtitle}
       />

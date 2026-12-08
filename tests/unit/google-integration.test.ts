@@ -683,4 +683,25 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
       ),
     ).rejects.toBeInstanceOf(GoogleNetworkError);
   });
+
+  it("menormalisasi nama Prodi placeholder lama seperti 'Program Studi Uji 1 (Sementara)' ke nama resmi", async () => {
+    const sheetsTransport = new InMemorySheetsTransport();
+    const driveTransport = new InMemoryDriveTransport();
+    await seedSpreadsheetFromParsedSeed(sheetsTransport, parsedSeed);
+
+    const existingRows = sheetsTransport.tabs.get("Prodi") ?? [];
+    sheetsTransport.tabs.set(
+      "Prodi",
+      existingRows.map((row) =>
+        row[0] === "PRODI-1"
+          ? ["PRODI-1", "1", "Program Studi Uji 1 (Sementara)", "TRUE", row[4] ?? "LAM-TI-2026"]
+          : row,
+      ),
+    );
+
+    const repo = new GoogleDocumentRepository({ sheetsTransport, driveTransport });
+    const prodiList = await repo.listProdi();
+    const prodi1 = prodiList.find((p) => p.prodiId === "PRODI-1");
+    expect(prodi1?.nama).toBe("Filsafat");
+  });
 });

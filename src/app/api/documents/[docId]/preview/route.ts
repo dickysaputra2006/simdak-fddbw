@@ -21,6 +21,8 @@ export async function GET(request: Request, context: RouteContext) {
   const url = new URL(request.url);
   const vParam = url.searchParams.get("v");
   const rawParam = url.searchParams.get("raw");
+  const downloadParam = url.searchParams.get("download");
+  const forceDownload = downloadParam === "1" || downloadParam === "true";
 
   const requestedVersionNumber =
     vParam !== null && vParam.trim() !== "" ? Number.parseInt(vParam, 10) : undefined;
@@ -70,7 +72,9 @@ export async function GET(request: Request, context: RouteContext) {
       }
 
       const dispositionType =
-        downloaded.version.mimeType === "application/pdf" ? "inline" : "attachment";
+        !forceDownload && downloaded.version.mimeType === "application/pdf"
+          ? "inline"
+          : "attachment";
       const safeFilename = downloaded.version.namaBerkas.replace(/["\r\n]/g, "_");
 
       return new Response(Buffer.from(downloaded.content), {
@@ -81,7 +85,7 @@ export async function GET(request: Request, context: RouteContext) {
           "Content-Length": String(downloaded.content.byteLength),
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "same-origin",
-          "Cache-Control": "private, no-store",
+          "Cache-Control": "private, max-age=60",
         },
       });
     }
@@ -102,6 +106,7 @@ export async function GET(request: Request, context: RouteContext) {
         diunggahPadaLabel: formatDateTimeWib(targetVersion.diunggahPada),
         deskripsi: targetVersion.deskripsi || detail.doc.deskripsi,
         streamUrl: `/api/documents/${encodeURIComponent(detail.doc.docId)}/preview?v=${targetVersion.nomorVersi}&raw=1`,
+        downloadUrl: `/api/documents/${encodeURIComponent(detail.doc.docId)}/preview?v=${targetVersion.nomorVersi}&raw=1&download=1`,
       },
       {
         headers: {
