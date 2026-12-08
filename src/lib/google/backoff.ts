@@ -1,3 +1,5 @@
+export const DEFAULT_GOOGLE_TIMEOUT_MS = 12_000;
+
 export class GoogleQuotaError extends Error {
   readonly statusCode = 429;
 
@@ -21,10 +23,33 @@ export class GoogleNetworkError extends Error {
   }
 }
 
+export class GoogleAuthTokenError extends Error {
+  readonly statusCode = 503;
+
+  constructor(
+    message = "Token autentikasi Google telah kedaluwarsa atau dicabut. Silakan hubungi Super Admin untuk memperbarui koneksi Google.",
+  ) {
+    super(message);
+    this.name = "GoogleAuthTokenError";
+  }
+}
+
+export class GoogleTimeoutError extends Error {
+  readonly statusCode = 504;
+
+  constructor(
+    message = "Permintaan ke layanan Google melewati batas waktu tunggu. Silakan coba kembali beberapa saat lagi.",
+  ) {
+    super(message);
+    this.name = "GoogleTimeoutError";
+  }
+}
+
 export interface BackoffOptions {
   maxRetries?: number;
   initialDelayMs?: number;
   maxDelayMs?: number;
+  timeoutMs?: number;
   sleepFn?: (ms: number) => Promise<void>;
 }
 
@@ -157,10 +182,88 @@ function isRetryableGoogleError(err: unknown): {
   return { retryable: false, isQuota: false, isNetwork: false };
 }
 
+const GOOGLE_AUTH_TOKEN_ERROR_PATTERNS = [
+  "invalid_grant",
+  "token has been expired or revoked",
+  "unauthorized_client",
+];
+
 /**
- * Menjalankan operasi Google API dengan percobaan ulang bertahap (exponential backoff).
- * Jika batas kuota (429 / userRateLimitExceeded) atau gangguan jaringan tetap terjadi
- * setelah seluruh percobaan, melempar GoogleQuotaError atau GoogleNetworkError berbahasa Indonesia.
+ * Mengenali kesalahan token OAuth Google kedaluwarsa/dicabut pada error atau rantai `response`/`cause`
+ * tanpa menyertakan payload kredensial ke pesan error yang dilempar keluar.
+ */
+export function isGoogleAuthTokenError(err: unknown): boolean {
+  const visited = new Set<unknown>();
+  let current: unknown = err;
+  let depth = 0;
+
+  while (current && depth < 5 && !visited.has(current)) {
+    visited.add(current);
+
+    if (typeof current === "object") {
+      const candidate = current as {
+        message?: unknown;
+        cause?: unknown;
+        response?: { data?: { error?: unknown; error_description?: unknown } };
+      };
+      const parts = [
+        candidate.message,
+        candidate.response?.data?.error,
+        candidate.response?.data?.error_description,
+      ];
+      for (const part of parts) {
+        if (typeof part === "string") {
+          const lower = part.toLowerCase();
+          if (GOOGLE_AUTH_TOKEN_ERROR_PATTERNS.some((pattern) => lower.includes(pattern))) {
+            return true;
+          }
+        }
+      }
+      current = candidate.cause;
+    } else if (typeof current === "string") {
+      const lower = current.toLowerCase();
+      return GOOGLE_AUTH_TOKEN_ERROR_PATTERNS.some((pattern) => lower.includes(pattern));
+    } else {
+      break;
+    }
+
+    depth += 1;
+  }
+
+  return false;
+}
+
+/**
+ * Membungkus promise dengan batas waktu tunggu agar permintaan jaringan tidak menggantung tanpa henti.
+ */
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number = DEFAULT_GOOGLE_TIMEOUT_MS,
+): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return promise;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new GoogleTimeoutError());
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Menjalankan operasi Google API dengan batas waktu dan percobaan ulang bertahap (exponential backoff).
+ * Token OAuth yang kedaluwarsa (invalid_grant) atau batas waktu langsung mengembalikan error terarah tanpa membocorkan rahasia.
  */
 export async function withExponentialBackoff<T>(
   operation: () => Promise<T>,
@@ -169,14 +272,22 @@ export async function withExponentialBackoff<T>(
   const maxRetries = options.maxRetries ?? 3;
   const initialDelayMs = options.initialDelayMs ?? 150;
   const maxDelayMs = options.maxDelayMs ?? 2000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_GOOGLE_TIMEOUT_MS;
   const sleep = options.sleepFn ?? defaultSleep;
 
   let attempt = 0;
 
   while (true) {
     try {
-      return await operation();
+      return await withTimeout(operation(), timeoutMs);
     } catch (err) {
+      if (isGoogleAuthTokenError(err)) {
+        throw new GoogleAuthTokenError();
+      }
+      if (err instanceof GoogleTimeoutError) {
+        throw err;
+      }
+
       const { retryable, isQuota, isNetwork } = isRetryableGoogleError(err);
       if (!retryable) {
         throw err;

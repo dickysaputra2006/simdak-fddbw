@@ -16,9 +16,23 @@ const GOOGLE_CONNECTION_ERROR_HINTS = [
   "fetch failed",
 ] as const;
 
-function isGoogleConnectionError(error: Error): boolean {
+const GOOGLE_AUTH_TOKEN_ERROR_HINTS = [
+  "googleauthtokenerror",
+  "invalid_grant",
+  "kedaluwarsa atau dicabut",
+  "token has been expired or revoked",
+  "unauthorized_client",
+] as const;
+
+const GOOGLE_TIMEOUT_ERROR_HINTS = [
+  "googletimeouterror",
+  "batas waktu tunggu",
+  "timeout",
+] as const;
+
+function matchesHints(error: Error, hints: readonly string[]): boolean {
   const normalized = `${error.name} ${error.message}`.toLowerCase();
-  return GOOGLE_CONNECTION_ERROR_HINTS.some((hint) => normalized.includes(hint));
+  return hints.some((hint) => normalized.includes(hint));
 }
 
 export default function AppGroupError({
@@ -30,14 +44,25 @@ export default function AppGroupError({
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const isGoogleError = isGoogleConnectionError(error);
+  const isAuthTokenError = matchesHints(error, GOOGLE_AUTH_TOKEN_ERROR_HINTS);
+  const isTimeoutError = !isAuthTokenError && matchesHints(error, GOOGLE_TIMEOUT_ERROR_HINTS);
+  const isGoogleError =
+    !isAuthTokenError && !isTimeoutError && matchesHints(error, GOOGLE_CONNECTION_ERROR_HINTS);
 
-  const title = isGoogleError
-    ? STRINGS_ID.states.googleConnectionErrorTitle
-    : STRINGS_ID.states.errorDefaultTitle;
-  const description = isGoogleError
-    ? STRINGS_ID.states.googleConnectionErrorDescription
-    : STRINGS_ID.states.errorDefaultDescription;
+  const title = isAuthTokenError
+    ? STRINGS_ID.states.googleAuthTokenErrorTitle
+    : isTimeoutError
+      ? STRINGS_ID.states.googleTimeoutErrorTitle
+      : isGoogleError
+        ? STRINGS_ID.states.googleConnectionErrorTitle
+        : STRINGS_ID.states.errorDefaultTitle;
+  const description = isAuthTokenError
+    ? STRINGS_ID.states.googleAuthTokenErrorDescription
+    : isTimeoutError
+      ? STRINGS_ID.states.googleTimeoutErrorDescription
+      : isGoogleError
+        ? STRINGS_ID.states.googleConnectionErrorDescription
+        : STRINGS_ID.states.errorDefaultDescription;
 
   return (
     <div data-testid="app-error-boundary" className="mx-auto flex max-w-2xl flex-col gap-3 py-6">

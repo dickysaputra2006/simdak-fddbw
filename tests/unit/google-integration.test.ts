@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as mysqlModule from "@/lib/db/mysql";
+import * as masterStoreModule from "@/features/master-data/master-store";
+import { INITIAL_PRODI_LIST } from "@/features/master-data/prodi-catalog";
+import { MOCK_KRITERIA_LIST } from "@/lib/repository/mock/criteria-catalog";
 import { authorize } from "@/lib/authz/authorize";
 import {
   assertSafeAuthConfiguration,
@@ -9,7 +13,13 @@ import {
   verifyGoogleUserAllowlist,
   verifySignedSessionToken,
 } from "@/features/auth/session";
-import { GoogleNetworkError, GoogleQuotaError, withExponentialBackoff } from "@/lib/google/backoff";
+import {
+  GoogleAuthTokenError,
+  GoogleNetworkError,
+  GoogleQuotaError,
+  GoogleTimeoutError,
+  withExponentialBackoff,
+} from "@/lib/google/backoff";
 import {
   DRIVE_RESUMABLE_QUANTUM_BYTES,
   splitIntoResumableChunks,
@@ -17,7 +27,10 @@ import {
   type DriveTransport,
   type ResumableChunkDescriptor,
 } from "@/lib/google/drive-client";
-import { GoogleDocumentRepository } from "@/lib/repository/google-repository";
+import {
+  DEFAULT_GOOGLE_CACHE_TTL_MS,
+  GoogleDocumentRepository,
+} from "@/lib/repository/google-repository";
 import { type SheetTabName } from "@/lib/google/sheets-schema";
 import {
   seedSpreadsheetFromParsedSeed,
@@ -703,5 +716,85 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
     const prodiList = await repo.listProdi();
     const prodi1 = prodiList.find((p) => p.prodiId === "PRODI-1");
     expect(prodi1?.nama).toBe("Filsafat");
+  });
+
+  it("memuat kriteria K1-K9 untuk Ilmu Komunikasi (PRODI-5) ketika MySQL aktif meski sheet Prodi menandai nonaktif", async () => {
+    const sheetsTransport = new InMemorySheetsTransport();
+    const driveTransport = new InMemoryDriveTransport();
+    await seedSpreadsheetFromParsedSeed(sheetsTransport, parsedSeed);
+
+    // Simulasikan tab Prodi di Sheets menandai PRODI-5 nonaktif (FALSE)
+    const existingRows = sheetsTransport.tabs.get("Prodi") ?? [];
+    sheetsTransport.tabs.set(
+      "Prodi",
+      existingRows.map((row) =>
+        row[0] === "PRODI-5"
+          ? ["PRODI-5", "05", "Ilmu Komunikasi", "FALSE", row[4] ?? "IAPS-LAM-2024-SIM"]
+          : row,
+      ),
+    );
+
+    const mysqlSpy = vi.spyOn(mysqlModule, "isMysqlConfigured").mockReturnValue(true);
+    const prodiSpy = vi
+      .spyOn(masterStoreModule, "listMasterProdi")
+      .mockResolvedValue(INITIAL_PRODI_LIST.map((p, idx) => ({ ...p, urutan: idx + 1 })));
+    const critSpy = vi
+      .spyOn(masterStoreModule, "listMasterCriteria")
+      .mockResolvedValue(MOCK_KRITERIA_LIST.map((k) => ({ ...k, aktif: true })));
+
+    try {
+      const repo = new GoogleDocumentRepository({ sheetsTransport, driveTransport });
+      const criteriaStats = await repo.listCriteriaStats("PRODI-5");
+      expect(criteriaStats).toHaveLength(9);
+      expect(criteriaStats[0]?.kriteria.kriteriaId).toBe("K1");
+      expect(DEFAULT_GOOGLE_CACHE_TTL_MS).toBe(45_000);
+    } finally {
+      mysqlSpy.mockRestore();
+      prodiSpy.mockRestore();
+      critSpy.mockRestore();
+    }
+  });
+
+  it("langsung melempar GoogleAuthTokenError tanpa retry dan tanpa membocorkan token saat invalid_grant", async () => {
+    let calls = 0;
+    const secretToken = "1//0gSecretRefreshTokenDoNotLeak";
+
+    let caught: unknown;
+    try {
+      await withExponentialBackoff(
+        async () => {
+          calls += 1;
+          const err = new Error(`invalid_grant: ${secretToken}`) as Error & {
+            response?: { data?: { error?: string } };
+          };
+          err.response = { data: { error: "invalid_grant" } };
+          throw err;
+        },
+        { maxRetries: 3, sleepFn: async () => {} },
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(calls).toBe(1);
+    expect(caught).toBeInstanceOf(GoogleAuthTokenError);
+    expect((caught as Error).message).not.toContain(secretToken);
+    expect((caught as Error).cause).toBeUndefined();
+  });
+
+  it("melempar GoogleTimeoutError saat operasi melebihi batas timeoutMs tanpa menggantung", async () => {
+    let calls = 0;
+    await expect(
+      withExponentialBackoff(
+        async () => {
+          calls += 1;
+          return await new Promise<string>(() => {
+            // Simulasi request menggantung
+          });
+        },
+        { maxRetries: 2, timeoutMs: 25, sleepFn: async () => {} },
+      ),
+    ).rejects.toBeInstanceOf(GoogleTimeoutError);
+    expect(calls).toBe(1);
   });
 });

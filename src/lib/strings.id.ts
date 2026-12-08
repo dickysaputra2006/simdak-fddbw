@@ -146,6 +146,12 @@ export const STRINGS_ID = {
     googleConnectionErrorTitle: "Koneksi ke Layanan Google Terputus",
     googleConnectionErrorDescription:
       "Server tidak dapat menghubungi Google Sheets atau Google Drive saat ini. Periksa koneksi internet Anda lalu klik Coba lagi.",
+    googleAuthTokenErrorTitle: "Koneksi Akun Google Perlu Diperbarui",
+    googleAuthTokenErrorDescription:
+      "Token akses layanan Google telah kedaluwarsa atau dicabut sehingga data belum dapat dimuat. Silakan klik Coba lagi atau hubungi Super Admin untuk memperbarui koneksi Google.",
+    googleTimeoutErrorTitle: "Waktu Tunggu Layanan Google Habis",
+    googleTimeoutErrorDescription:
+      "Server menunggu terlalu lama saat menghubungi Google Sheets atau Google Drive. Silakan klik Coba lagi beberapa saat lagi.",
     retryButton: "Coba lagi",
     forbiddenCode: "Kode Akses Ditangguhkan",
     forbiddenTitle: "Anda Tidak Memiliki Izin Akses",
@@ -212,6 +218,8 @@ export const STRINGS_ID = {
     dialogTitle: "Pilih Peran Prototipe (Mode Demo)",
     dialogSubtitle:
       "Ganti peran pengguna aktif untuk menguji hak akses unggah, catatan pra-verifikasi, keputusan verifikasi Dekan, dan pengelolaan sistem.",
+    profileDialogTitle: "Profil & Sesi Pengguna",
+    profileDialogSubtitle: "Informasi akun aktif dan pengelolaan sesi masuk Anda.",
     activeBadge: "Aktif",
     switchButtonLabel: "Ganti Peran Pengguna",
     markAllReadButton: "Tandai Semua Sudah Dibaca",
@@ -282,7 +290,7 @@ export const STRINGS_ID = {
     copiedCodeLabel: "Kode tersalin",
     tabInfo: "Informasi",
     tabHistory: "Riwayat",
-    tabNotes: "Catatan LPM",
+    tabNotes: "Catatan",
     metaProdi: "Program Studi",
     metaCriterion: "Kriteria",
     metaSubcriterion: "Subkriteria",
@@ -445,6 +453,9 @@ export const STRINGS_ID = {
     exportAllProdiButton: "Export Semua Prodi (.xlsx)",
     exportCsvButton: "Unduh CSV Rekapitulasi",
     exportPdfButton: "Cetak / Simpan PDF",
+    printKopTitle: "Sistem Dokumen Akreditasi — Fakultas Dharma Duta dan Brahma Widya",
+    printDateLabel: "Tanggal Cetak",
+    printTotalPrefix: "Total",
     srTableCaption: "Tabel Rekapitulasi Status Dokumen Akreditasi untuk Pembaca Layar",
     selectedSegmentPrefix: "Rincian Status Terpilih:",
     PlaceholderProdi2: "Kode Prodi 2 — Program Studi 2",
@@ -490,15 +501,16 @@ export const STRINGS_ID = {
     recoveryStep3:
       "3. Jalankan `pnpm restore-sheets <path-berkas-cadangan.json>` untuk memverifikasi checksum SHA-256 dan memulihkan ke-10 tab secara otomatis.",
     historyPanel: {
-      heading: "Riwayat Unggahan & Riwayat Verifikasi (Khusus Admin — Hanya Baca)",
+      heading: "Riwayat Unggahan & Riwayat Verifikasi",
       subtitle:
         "Seluruh unggahan berkas dan keputusan verifikasi dicatat permanen (append-only) dan tidak dapat diubah atau dihapus.",
       tabUploads: "Riwayat Upload",
       tabVerifications: "Riwayat Verifikasi",
       filterProdi: "Semua Program Studi",
       filterUserPlaceholder: "Cari nama pengunggah/verifikator atau kode dokumen...",
-      filterFrom: "Dari tanggal",
-      filterTo: "Sampai tanggal",
+      filterFrom: "Mulai dari",
+      filterTo: "Sampai",
+      dateRangeInvalid: 'Tanggal "Sampai" tidak boleh lebih awal dari tanggal "Mulai dari".',
       applyFilterButton: "Terapkan Filter",
       resetFiltersButton: "Reset",
       emptyUploads: "Belum ada riwayat unggahan yang sesuai dengan filter.",

@@ -1,10 +1,15 @@
 import { google } from "googleapis";
+import { scrubPiiForLog } from "@/lib/security/headers";
+import { GoogleTimeoutError, isGoogleAuthTokenError, withTimeout } from "./backoff";
 import { validateGoogleConfig, type GoogleIntegrationConfig } from "./config";
 import { createGoogleAuthClient } from "./drive-client";
 import { SHEET_TAB_NAMES } from "./sheets-schema";
 
+const GOOGLE_CONNECTION_TEST_TIMEOUT_MS = 10_000;
+
 export interface GoogleConnectionTestResult {
   ok: boolean;
+  tokenExpired?: boolean;
   checkedAt: string;
   driveAuthMode: string;
   dataSource: string;
@@ -77,10 +82,16 @@ export async function testGoogleConnection(
   }
 
   try {
-    const sheetMeta = await deps.inspectSpreadsheet(config);
+    const sheetMeta = await withTimeout(
+      deps.inspectSpreadsheet(config),
+      GOOGLE_CONNECTION_TEST_TIMEOUT_MS,
+    );
     const missingTabs = SHEET_TAB_NAMES.filter((tab) => !sheetMeta.tabs.includes(tab));
 
-    const folderMeta = await deps.inspectDriveFolder(config);
+    const folderMeta = await withTimeout(
+      deps.inspectDriveFolder(config),
+      GOOGLE_CONNECTION_TEST_TIMEOUT_MS,
+    );
     if (folderMeta.mimeType !== "application/vnd.google-apps.folder") {
       return {
         ok: false,
@@ -120,14 +131,24 @@ export async function testGoogleConnection(
       message: `Terhubung ke Spreadsheet "${sheetMeta.title}"${tabsNote} dan Folder Drive "${folderMeta.name}" (${writeNote}).`,
     };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const isTokenExpired = isGoogleAuthTokenError(err);
+    const isTimeout = err instanceof GoogleTimeoutError;
+    const rawDetail = err instanceof Error ? err.message : String(err);
+    const safeDetail = scrubPiiForLog(rawDetail)
+      .replace(/refresh_token[^,\s]*/gi, "[REDACTED]")
+      .slice(0, 200);
     return {
       ok: false,
+      tokenExpired: isTokenExpired,
       checkedAt,
       driveAuthMode: config.driveAuthMode,
       dataSource: config.dataSource,
       missingKeys: [],
-      message: `Gagal terhubung ke Google API: ${detail}`,
+      message: isTokenExpired
+        ? "Token OAuth Google pemilik kedaluwarsa atau dicabut (invalid_grant). Segera buat ulang token baru dengan perintah `pnpm google:token`."
+        : isTimeout
+          ? "Pemeriksaan koneksi ke Google API melewati batas waktu tunggu. Silakan coba lagi."
+          : `Gagal terhubung ke Google API: ${safeDetail}`,
     };
   }
 }
