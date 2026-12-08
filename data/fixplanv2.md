@@ -60,7 +60,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
   - **Berkas:** `src/features/dashboard/components/ProdiDashboardClient.tsx`
   - **Perbaikan yang diterapkan:** Tab *Kriteria Akreditasi*, *Daftar Dokumen*, *Ringkasan*, dan *Riwayat Perubahan* di HP menjadi grid kartu 2×2 sama ukuran dengan ikon & teks di tengah serta kontras aktif yang jelas pada mode terang dan gelap, tanpa mengubah tampilan desktop.
 
-- [ ] **3. Hapus dependensi tidak terpakai `@react-three/drei` & bersihkan kode mati / file orphan**
+- [x] **3. Hapus dependensi tidak terpakai `@react-three/drei` & bersihkan kode mati / file orphan** *(Selesai — commit `e6adb82`)*
   - **Prioritas:** Rendah | **Estimasi:** Ringan
   - **Berkas:**
     - `package.json:26` (`@react-three/drei` — 0 import di seluruh repositori)
@@ -71,7 +71,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
     - Export internal yang tidak dipakai di luar modul (`buildStandardDriveFileName`, `upsertVerificationVote`, `loadRuntimeSettingsOverrides`, `SETTINGS_TAB_KEYS`, `CRITERIA_ICON_MAP`)
   - **Langkah perbaikan:** Hapus `@react-three/drei` dari `package.json` dan catat di `TECH_STACK.md`; hapus props/state/fungsi mati dan 4 `.gitkeep`; pindahkan helper test `contrast.ts` ke `tests/unit/`; ubah export internal menjadi non-exported.
 
-- [ ] **4. Rapikan konsistensi istilah Bahasa Indonesia formal, tipe berkas dinamis, warna progres, heading mobile, & `break-words`**
+- [x] **4. Rapikan konsistensi istilah Bahasa Indonesia formal, tipe berkas dinamis, warna progres, heading mobile, & `break-words`** *(Selesai — commit `7ea2785`; catatan: `/rekap` / `RekapClient.tsx` sengaja tidak diubah karena sudah disetujui pengguna)*
   - **Prioritas:** Sedang | **Estimasi:** Ringan
   - **Berkas:**
     - `src/lib/strings.id.ts:58, 115, 167-171, 444-448, 492-509, 562, 602, 608-612`
@@ -96,7 +96,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
 
 ### Tahap 2 — Ringan–Sedang (UX Dialog, Keamanan Unggahan, & Panel Admin)
 
-- [ ] **5. Perbaiki `UploadDialog`, tambahkan umpan balik sukses pasca-aksi, & pertahankan `?prodiId=` di tautan kembali detail dokumen**
+- [x] **5. Perbaiki `UploadDialog`, tambahkan umpan balik sukses pasca-aksi, & pertahankan `?prodiId=` di tautan kembali detail dokumen** *(Selesai — commit `07de794`)*
   - **Prioritas:** Sedang | **Estimasi:** Ringan–Sedang
   - **Berkas:**
     - `src/features/documents/components/UploadDialog.tsx:39-58, 178-181, 269-302`
@@ -115,7 +115,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
     - Tambahkan status banner ringan (`role="status" aria-live="polite"`) berdurasi 4 detik pada `DocumentDetailView`, `DocumentTable`, dan `AdminSystemPanel` setelah aksi sukses.
     - Sertakan `?prodiId=${encodeURIComponent(doc.prodiId)}` pada tautan kembali & breadcrumb detail dokumen, dan ubah label breadcrumb non-operator menjadi `"Daftar Dokumen"`.
 
-- [ ] **6. Perketat validasi unggahan (*magic bytes* & `UPLOAD_MAX_MB` dinamis) + perbaikan *rate limiter***
+- [x] **6. Perketat validasi unggahan (*magic bytes* & `UPLOAD_MAX_MB` dinamis) + perbaikan *rate limiter*** *(Selesai — commit `e1e51fd`)*
   - **Prioritas:** Sedang | **Estimasi:** Ringan–Sedang
   - **Berkas:**
     - `src/features/documents/state-machine.ts:3, 158-201`
@@ -175,7 +175,7 @@ Seluruh item diurutkan **dari pekerjaan paling ringan hingga paling berat (atas 
     - Turunkan `activeProdiId` dari `user.prodiId` hanya untuk `OPERATOR_PRODI`; untuk peran lintas prodi (`DEKAN`, `WADEK`, `LPM`, `SUPER_ADMIN`), tampilkan nama peran / cakupan fakultas di `Topbar` mobile.
     - Di `CommandPalette`, gunakan `prodiId` dari URL/prodi aktif pengguna (atau pencarian lintas prodi untuk pimpinan/admin), hentikan `isSearching` dengan state `searchError` saat gagal, dan tambahkan navigasi keyboard `ArrowDown`/`ArrowUp`/`Enter`.
 
-- [ ] **10. Perbaiki header `sticky` mobile (~190px) agar tidak menimpa toolbar & tab di bawahnya**
+- [x] **10. Perbaiki header `sticky` mobile (~190px) agar tidak menimpa toolbar & tab di bawahnya** *(Selesai — commit `5591a27`, `21c3000`, & `04f509e`: header mobile dibuat collapsible hide/show sesuai permintaan pengguna dan offset sticky `PengaturanWorkspace` diseragamkan ke `top-[60px]`)*
   - **Prioritas:** Tinggi | **Estimasi:** Sedang
   - **Berkas:**
     - `src/components/layout/Topbar.tsx:46, 128-167`
