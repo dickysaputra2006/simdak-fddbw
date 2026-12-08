@@ -32,6 +32,7 @@ import { VersionTimeline } from "@/features/documents/components/VersionTimeline
 import { NotesThread } from "@/features/documents/components/NotesThread";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { canPerform } from "@/lib/authz/authorize";
 import { getVerificationSideForRole, hasSideAlreadyVoted } from "@/features/verification/rules";
 import type { DocDetail, StatusAction, VerificationSide } from "@/lib/domain/types";
@@ -142,14 +143,16 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
     try {
       const reason = adminReason.trim() || undefined;
       if (adminAction === "reset-verification") {
-        const res = await fetch(`/api/documents/${doc.docId}/verification`, {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reason }),
-        });
-        const data = (await res.json()) as { detail?: DocDetail; error?: string };
-        if (!res.ok || !data.detail) {
-          setAdminError(data.error ?? "Gagal mereset status verifikasi.");
+        const data = await apiFetchJson<{ detail?: DocDetail }>(
+          `/api/documents/${doc.docId}/verification`,
+          {
+            method: "DELETE",
+            body: JSON.stringify({ reason }),
+            fallbackError: "Gagal mereset status verifikasi.",
+          },
+        );
+        if (!data.detail) {
+          setAdminError("Gagal mereset status verifikasi.");
           setAdminSubmitting(false);
           return;
         }
@@ -160,18 +163,16 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
       }
 
       const mode = adminAction === "delete-document" ? "document" : "file";
-      const res = await fetch(`/api/documents/${doc.docId}`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, reason }),
-      });
-      const data = (await res.json()) as {
+      const data = await apiFetchJson<{
         deleted?: boolean;
         detail?: DocDetail | null;
-        error?: string;
-      };
-      if (!res.ok || !data.deleted) {
-        setAdminError(data.error ?? "Gagal menghapus berkas atau dokumen.");
+      }>(`/api/documents/${doc.docId}`, {
+        method: "DELETE",
+        body: JSON.stringify({ mode, reason }),
+        fallbackError: "Gagal menghapus berkas atau dokumen.",
+      });
+      if (!data.deleted) {
+        setAdminError("Gagal menghapus berkas atau dokumen.");
         setAdminSubmitting(false);
         return;
       }
@@ -186,8 +187,12 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         setDetail(data.detail);
       }
       router.refresh();
-    } catch {
-      setAdminError("Terjadi kendala jaringan saat memproses tindakan admin.");
+    } catch (err) {
+      setAdminError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memproses tindakan admin.",
+      );
       setAdminSubmitting(false);
     }
   };
@@ -283,7 +288,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   };
 
   return (
-    <div data-testid="document-detail-view" className="mx-auto flex max-w-3xl flex-col gap-4">
+    <div data-testid="document-detail-view" className="mx-auto flex w-full flex-col gap-4">
       {/* Header rincian dokumen akreditasi */}
       <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-2xs">
         <div className="flex items-center gap-2.5">
@@ -397,10 +402,10 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                   data-testid={`vote-card-${side}`}
                   className="flex flex-col justify-between gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                     <span className="font-semibold text-[var(--text)]">{label}</span>
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                      className={`inline-flex w-fit shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
                     >
                       {vote ? (
                         vote.keputusan === "SETUJU" ? (
@@ -417,22 +422,18 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                   {vote ? (
                     <div className="text-[11px] text-[var(--text-muted)]">
                       <p className="font-medium text-[var(--text)]">
-                        {isSuperAdmin ? `${vote.userNama} • ` : `${badgeLabel} • `}
+                        {isSuperAdmin ? `${vote.userNama} • ` : ""}
                         {formatDateTimeWib(vote.diperbaruiPada)}
                       </p>
                       {vote.catatan ? (
                         <p className="mt-0.5 italic">&ldquo;{vote.catatan}&rdquo;</p>
                       ) : null}
                     </div>
-                  ) : (
+                  ) : doc.status === "BELUM_DIUNGGAH" ? (
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      {doc.status === "BELUM_DIUNGGAH"
-                        ? STRINGS_ID.documentDetail.noVersionYet
-                        : isSuperAdmin
-                          ? `${STRINGS_ID.documentDetail.votePendingSide} (${STRINGS_ID.documentDetail.voteWaitingBadge})`
-                          : STRINGS_ID.documentDetail.voteWaitingBadge}
+                      {STRINGS_ID.documentDetail.noVersionYet}
                     </p>
-                  )}
+                  ) : null}
                 </div>
               );
             })}
@@ -655,13 +656,13 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
             </button>
           ) : null}
 
-          {/* Tombol 3: Tambah Catatan (Abu-abu Terisi, Ikon Pencil — Wadek, Dekan, LPM, & Operator saat PERLU_REVISI) */}
+          {/* Tombol 3: Tambah Catatan (Sejajar selebar kartu detail di PC/Laptop & HP) */}
           {canAddOrReplyNote ? (
             <button
               type="button"
               data-testid="btn-add-note"
               onClick={() => setNoteOpen(true)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2.5 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--border)] sm:text-sm"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-6 py-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--border)] sm:min-h-12 sm:text-sm"
             >
               <Pencil aria-hidden="true" className="h-4 w-4" />
               <span>{STRINGS_ID.documentDetail.btnAddNote}</span>

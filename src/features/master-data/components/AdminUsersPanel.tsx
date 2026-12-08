@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { ROLES, type Prodi, type Role, type UserProfile } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -168,20 +169,14 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
       };
 
       const isCreate = formState.mode === "create";
-      const res = await fetch(
+      const data = await apiFetchJson<{ users?: UserProfile[] }>(
         isCreate ? "/api/admin/users" : `/api/admin/users/${formState.userId}`,
         {
           method: isCreate ? "POST" : "PATCH",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          fallbackError: "Gagal menyimpan data akun.",
         },
       );
-      const data = (await res.json()) as { users?: UserProfile[]; error?: string };
-      if (!res.ok) {
-        setDialogError(data.error ?? "Gagal menyimpan data akun.");
-        setSubmitting(false);
-        return;
-      }
       if (Array.isArray(data.users)) {
         setUsers(data.users);
       }
@@ -191,8 +186,12 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
       });
       formDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat menyimpan akun.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menyimpan akun.",
+      );
       setSubmitting(false);
     }
   };
@@ -206,23 +205,25 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
     setDialogError(null);
 
     try {
-      const res = await fetch(`/api/admin/users/${deleteTarget.userId}`, {
-        method: "DELETE",
-      });
-      const data = (await res.json()) as { users?: UserProfile[]; error?: string };
-      if (!res.ok) {
-        setDialogError(data.error ?? "Gagal menghapus akun.");
-        setSubmitting(false);
-        return;
-      }
+      const data = await apiFetchJson<{ users?: UserProfile[] }>(
+        `/api/admin/users/${deleteTarget.userId}`,
+        {
+          method: "DELETE",
+          fallbackError: "Gagal menghapus akun.",
+        },
+      );
       if (Array.isArray(data.users)) {
         setUsers(data.users);
       }
       setFeedback({ ok: true, text: `Akun ${deleteTarget.nama} telah dihapus.` });
       deleteDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat menghapus akun.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menghapus akun.",
+      );
       setSubmitting(false);
     }
   };

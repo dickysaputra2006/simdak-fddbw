@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Prodi } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -105,21 +106,19 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
   const handleToggleProdi = async (prodi: Prodi) => {
     setUpdatingProdiId(prodi.prodiId);
     try {
-      const res = await fetch("/api/admin/prodi", {
+      const data = await apiFetchJson<{ prodiList?: Prodi[] }>("/api/admin/prodi", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prodiId: prodi.prodiId,
           aktif: !prodi.aktif,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { prodiList?: Prodi[] };
-        if (Array.isArray(data.prodiList)) {
-          setProdiList(data.prodiList);
-        }
-        router.refresh();
+      if (Array.isArray(data.prodiList)) {
+        setProdiList(data.prodiList);
       }
+      router.refresh();
+    } catch {
+      // Sesi 401 ditangani otomatis oleh apiFetchJson
     } finally {
       setUpdatingProdiId(null);
     }
@@ -135,11 +134,10 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
 
     try {
       const isCreate = prodiForm.mode === "create";
-      const res = await fetch(
+      const data = await apiFetchJson<{ prodiList?: Prodi[] }>(
         isCreate ? "/api/admin/prodi" : `/api/admin/prodi/${prodiForm.prodiId}`,
         {
           method: isCreate ? "POST" : "PATCH",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             isCreate
               ? {
@@ -155,21 +153,20 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
                   instrumenId: prodiForm.instrumenId,
                 },
           ),
+          fallbackError: "Gagal menyimpan data Program Studi.",
         },
       );
-      const data = (await res.json()) as { prodiList?: Prodi[]; error?: string };
-      if (!res.ok) {
-        setDialogError(data.error ?? "Gagal menyimpan data Program Studi.");
-        setSubmitting(false);
-        return;
-      }
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
       }
       formDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat menyimpan Program Studi.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menyimpan Program Studi.",
+      );
       setSubmitting(false);
     }
   };
@@ -183,22 +180,24 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
     setDialogError(null);
 
     try {
-      const res = await fetch(`/api/admin/prodi/${deleteTarget.prodiId}`, {
-        method: "DELETE",
-      });
-      const data = (await res.json()) as { prodiList?: Prodi[]; error?: string };
-      if (!res.ok) {
-        setDialogError(data.error ?? "Gagal menghapus Program Studi.");
-        setSubmitting(false);
-        return;
-      }
+      const data = await apiFetchJson<{ prodiList?: Prodi[] }>(
+        `/api/admin/prodi/${deleteTarget.prodiId}`,
+        {
+          method: "DELETE",
+          fallbackError: "Gagal menghapus Program Studi.",
+        },
+      );
       if (Array.isArray(data.prodiList)) {
         setProdiList(data.prodiList);
       }
       deleteDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat menghapus Program Studi.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menghapus Program Studi.",
+      );
       setSubmitting(false);
     }
   };
@@ -207,30 +206,30 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
     setVerifyingBackup(true);
     setBackupMessage(null);
     try {
-      const getRes = await fetch("/api/admin/backup", { cache: "no-store" });
-      if (!getRes.ok) {
-        setBackupMessage("Gagal mengambil snapshot cadangan untuk verifikasi.");
-        return;
-      }
-      const snapshot = (await getRes.json()) as unknown;
-      const verifyRes = await fetch("/api/admin/backup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot }),
+      const snapshot = await apiFetchJson<unknown>("/api/admin/backup", {
+        cache: "no-store",
+        fallbackError: "Gagal mengambil snapshot cadangan untuk verifikasi.",
       });
-      const verifyData = (await verifyRes.json()) as {
+      const verifyData = await apiFetchJson<{
         valid?: boolean;
         computedChecksum?: string;
         message?: string;
-        error?: string;
-      };
-      if (verifyRes.ok && verifyData.valid) {
+      }>("/api/admin/backup", {
+        method: "POST",
+        body: JSON.stringify({ snapshot }),
+        fallbackError: "Verifikasi checksum gagal.",
+      });
+      if (verifyData.valid) {
         setBackupMessage(
           `${verifyData.message ?? "Cadangan terverifikasi."} (SHA-256: ${verifyData.computedChecksum?.slice(0, 16) ?? ""}...)`,
         );
       } else {
-        setBackupMessage(verifyData.error ?? "Verifikasi checksum gagal.");
+        setBackupMessage("Verifikasi checksum gagal.");
       }
+    } catch (err) {
+      setBackupMessage(
+        err instanceof ApiClientError ? err.message : "Gagal melakukan verifikasi cadangan.",
+      );
     } finally {
       setVerifyingBackup(false);
     }

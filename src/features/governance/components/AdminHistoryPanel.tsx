@@ -1,12 +1,20 @@
 "use client";
 
-import { History, RotateCcw, Search, ShieldCheck, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { History, RotateCcw, Search, ShieldCheck, TriangleAlert, Upload } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
+import { apiFetchJson } from "@/lib/api-client";
 import type { Prodi, UploadHistoryEntry, VerificationHistoryEntry } from "@/lib/domain/types";
-import { formatDateTimeWib, formatFileSize } from "@/lib/format";
+import {
+  formatDateOnlyWib,
+  formatDateTimeWib,
+  formatFileSize,
+  getTodayIsoDateWib,
+} from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
+
+const MIN_HISTORY_DATE = "2026-01-01";
 
 export interface AdminHistoryPanelProps {
   initialUploads: readonly UploadHistoryEntry[];
@@ -26,10 +34,21 @@ export function AdminHistoryPanel({
   const [verifications, setVerifications] =
     useState<readonly VerificationHistoryEntry[]>(initialVerifications);
 
+  const prodiFilterId = useId();
+  const userQueryId = useId();
+  const fromDateId = useId();
+  const toDateId = useId();
+  const todayWib = useMemo(() => getTodayIsoDateWib(), []);
+
   const [prodiFilter, setProdiFilter] = useState("ALL");
   const [userQuery, setUserQuery] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [appliedRange, setAppliedRange] = useState<{ from: string; to: string }>({
+    from: "",
+    to: "",
+  });
+  const [dateError, setDateError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const prodiNameMap = useMemo(() => {
@@ -38,45 +57,69 @@ export function AdminHistoryPanel({
 
   const labels = STRINGS_ID.pengaturanPage.historyPanel;
 
+  const formatEmptyText = (kind: "uploads" | "verifications") => {
+    const noun = kind === "uploads" ? "riwayat unggahan" : "riwayat verifikasi";
+    const { from, to } = appliedRange;
+    if (from && to) {
+      return `Tidak ada ${noun} pada rentang ${formatDateOnlyWib(from)} – ${formatDateOnlyWib(to)}.`;
+    }
+    if (from) {
+      return `Tidak ada ${noun} sejak ${formatDateOnlyWib(from)}.`;
+    }
+    if (to) {
+      return `Tidak ada ${noun} sampai ${formatDateOnlyWib(to)}.`;
+    }
+    return kind === "uploads" ? labels.emptyUploads : labels.emptyVerifications;
+  };
+
   const fetchFiltered = async (overrides?: {
     prodiId?: string;
     user?: string;
     from?: string;
     to?: string;
   }) => {
+    const nextProdi = overrides?.prodiId ?? prodiFilter;
+    const nextUser = overrides?.user ?? userQuery;
+    const nextFrom = (overrides?.from ?? fromDate).trim();
+    const nextTo = (overrides?.to ?? toDate).trim();
+
+    if (nextFrom && nextTo && nextTo < nextFrom) {
+      setDateError(labels.dateRangeInvalid);
+      return;
+    }
+
+    setDateError(null);
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      const nextProdi = overrides?.prodiId ?? prodiFilter;
-      const nextUser = overrides?.user ?? userQuery;
-      const nextFrom = overrides?.from ?? fromDate;
-      const nextTo = overrides?.to ?? toDate;
 
       if (nextProdi && nextProdi !== "ALL") params.set("prodiId", nextProdi);
       if (nextUser.trim()) params.set("user", nextUser.trim());
-      if (nextFrom.trim()) params.set("from", nextFrom.trim());
-      if (nextTo.trim()) params.set("to", nextTo.trim());
+      if (nextFrom) params.set("from", nextFrom);
+      if (nextTo) params.set("to", nextTo);
 
       const qs = params.toString();
       const suffix = qs ? `?${qs}` : "";
 
-      const [uploadsRes, verifsRes] = await Promise.all([
-        fetch(`/api/admin/history/uploads${suffix}`, { cache: "no-store" }),
-        fetch(`/api/admin/history/verifications${suffix}`, { cache: "no-store" }),
+      const [uData, vData] = await Promise.all([
+        apiFetchJson<{ items?: UploadHistoryEntry[] }>(`/api/admin/history/uploads${suffix}`, {
+          cache: "no-store",
+        }),
+        apiFetchJson<{ items?: VerificationHistoryEntry[] }>(
+          `/api/admin/history/verifications${suffix}`,
+          { cache: "no-store" },
+        ),
       ]);
 
-      if (uploadsRes.ok) {
-        const uData = (await uploadsRes.json()) as { items?: UploadHistoryEntry[] };
-        if (Array.isArray(uData.items)) {
-          setUploads(uData.items);
-        }
+      if (Array.isArray(uData.items)) {
+        setUploads(uData.items);
       }
-      if (verifsRes.ok) {
-        const vData = (await verifsRes.json()) as { items?: VerificationHistoryEntry[] };
-        if (Array.isArray(vData.items)) {
-          setVerifications(vData.items);
-        }
+      if (Array.isArray(vData.items)) {
+        setVerifications(vData.items);
       }
+      setAppliedRange({ from: nextFrom, to: nextTo });
+    } catch {
+      // Sesi 401 ditangani otomatis oleh apiFetchJson
     } finally {
       setLoading(false);
     }
@@ -87,6 +130,8 @@ export function AdminHistoryPanel({
     setUserQuery("");
     setFromDate("");
     setToDate("");
+    setDateError(null);
+    setAppliedRange({ from: "", to: "" });
     void fetchFiltered({ prodiId: "ALL", user: "", from: "", to: "" });
   };
 
@@ -145,77 +190,134 @@ export function AdminHistoryPanel({
         </div>
 
         {/* Bar Filter Prodi, Pengguna, dan Rentang Tanggal */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          <select
-            aria-label={labels.filterProdi}
-            data-testid="history-filter-prodi"
-            value={prodiFilter}
-            onChange={(e) => setProdiFilter(e.target.value)}
-            className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)]"
-          >
-            <option value="ALL">{labels.filterProdi}</option>
-            {prodiList.map((p) => (
-              <option key={p.prodiId} value={p.prodiId}>
-                {p.nama}
-              </option>
-            ))}
-          </select>
+        <div className="space-y-2">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="lg:col-span-3">
+              <label
+                htmlFor={prodiFilterId}
+                className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]"
+              >
+                {labels.colProdi}
+              </label>
+              <select
+                id={prodiFilterId}
+                data-testid="history-filter-prodi"
+                value={prodiFilter}
+                onChange={(e) => setProdiFilter(e.target.value)}
+                className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)]"
+              >
+                <option value="ALL">{labels.filterProdi}</option>
+                {prodiList.map((p) => (
+                  <option key={p.prodiId} value={p.prodiId}>
+                    {p.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
-            />
-            <input
-              type="search"
-              aria-label={labels.filterUserPlaceholder}
-              placeholder={labels.filterUserPlaceholder}
-              data-testid="history-filter-user"
-              value={userQuery}
-              onChange={(e) => setUserQuery(e.target.value)}
-              className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pr-3 pl-8 text-xs text-[var(--text)]"
-            />
+            <div className="lg:col-span-3">
+              <label
+                htmlFor={userQueryId}
+                className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]"
+              >
+                {labels.colActor} / {labels.colDocument}
+              </label>
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                />
+                <input
+                  id={userQueryId}
+                  type="search"
+                  placeholder={labels.filterUserPlaceholder}
+                  data-testid="history-filter-user"
+                  value={userQuery}
+                  onChange={(e) => setUserQuery(e.target.value)}
+                  className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pr-3 pl-8 text-xs text-[var(--text)]"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-2">
+              <label
+                htmlFor={fromDateId}
+                className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]"
+              >
+                {labels.filterFrom}
+              </label>
+              <input
+                id={fromDateId}
+                type="date"
+                min={MIN_HISTORY_DATE}
+                max={todayWib}
+                data-testid="history-filter-from"
+                value={fromDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setFromDate(next);
+                  setDateError(null);
+                }}
+                className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)]"
+              />
+            </div>
+
+            <div className="lg:col-span-2">
+              <label
+                htmlFor={toDateId}
+                className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]"
+              >
+                {labels.filterTo}
+              </label>
+              <input
+                id={toDateId}
+                type="date"
+                min={fromDate && fromDate >= MIN_HISTORY_DATE ? fromDate : MIN_HISTORY_DATE}
+                max={todayWib}
+                data-testid="history-filter-to"
+                value={toDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setToDate(next);
+                  setDateError(null);
+                }}
+                className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)]"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-2">
+              <button
+                type="button"
+                disabled={loading}
+                data-testid="history-apply-filter-btn"
+                onClick={() => void fetchFiltered()}
+                className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl bg-[var(--brand-700)] px-3 text-xs font-bold text-white hover:bg-[var(--brand-800)] disabled:opacity-60"
+              >
+                {labels.applyFilterButton}
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                data-testid="history-reset-filter-btn"
+                onClick={handleResetFilters}
+                aria-label={labels.resetFiltersButton}
+                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--text)] hover:bg-[var(--border)]"
+              >
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
-          <input
-            type="date"
-            aria-label={labels.filterFrom}
-            data-testid="history-filter-from"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)]"
-          />
-
-          <input
-            type="date"
-            aria-label={labels.filterTo}
-            data-testid="history-filter-to"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)]"
-          />
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={loading}
-              data-testid="history-apply-filter-btn"
-              onClick={() => void fetchFiltered()}
-              className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl bg-[var(--brand-700)] px-3 text-xs font-bold text-white hover:bg-[var(--brand-800)] disabled:opacity-60"
+          {dateError ? (
+            <p
+              role="alert"
+              data-testid="history-date-error"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--status-revision-fg)]"
             >
-              {labels.applyFilterButton}
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              data-testid="history-reset-filter-btn"
-              onClick={handleResetFilters}
-              aria-label={labels.resetFiltersButton}
-              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--text)] hover:bg-[var(--border)]"
-            >
-              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-            </button>
-          </div>
+              <TriangleAlert aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>{dateError}</span>
+            </p>
+          ) : null}
         </div>
 
         {/* Konten Tab: Riwayat Upload */}
@@ -225,7 +327,7 @@ export function AdminHistoryPanel({
               className="py-4 text-center text-xs text-[var(--text-muted)]"
               data-testid="history-uploads-empty"
             >
-              {labels.emptyUploads}
+              {formatEmptyText("uploads")}
             </p>
           ) : (
             <StickyTableContainer>
@@ -289,7 +391,7 @@ export function AdminHistoryPanel({
             className="py-4 text-center text-xs text-[var(--text-muted)]"
             data-testid="history-verifications-empty"
           >
-            {labels.emptyVerifications}
+            {formatEmptyText("verifications")}
           </p>
         ) : (
           <StickyTableContainer>

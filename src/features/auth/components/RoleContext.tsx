@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { isAuthenticatedUser } from "@/lib/authz/authorize";
 import { DEFAULT_DEMO_USER, DEMO_USERS } from "@/lib/domain/demo-users";
 import type { NotificationItem, Role, UserProfile } from "@/lib/domain/types";
@@ -60,15 +61,17 @@ export function RoleProvider({
       return;
     }
     try {
-      const res = await fetch("/api/notifications", { cache: "no-store" });
-      if (!res.ok) {
-        return;
-      }
-      const data = (await res.json()) as { notifications?: NotificationItem[] };
+      const data = await apiFetchJson<{ notifications?: NotificationItem[] }>(
+        "/api/notifications",
+        { cache: "no-store" },
+      );
       if (Array.isArray(data.notifications)) {
         setOverrideNotifications(data.notifications);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        return;
+      }
       // Abaikan kegagalan jaringan sementara
     }
   }, [user]);
@@ -108,12 +111,12 @@ export function RoleProvider({
       return;
     }
     try {
-      const res = await fetch("/api/notifications", { method: "POST" });
-      if (res.ok) {
-        const data = (await res.json()) as { notifications?: NotificationItem[] };
-        if (Array.isArray(data.notifications)) {
-          setOverrideNotifications(data.notifications);
-        }
+      const data = await apiFetchJson<{ notifications?: NotificationItem[] }>(
+        "/api/notifications",
+        { method: "POST" },
+      );
+      if (Array.isArray(data.notifications)) {
+        setOverrideNotifications(data.notifications);
       }
     } catch {
       // Abaikan kegagalan jaringan sementara

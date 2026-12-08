@@ -4,6 +4,7 @@ import { Pencil, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useRole } from "@/features/auth/components/RoleContext";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Doc, DocDetail } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -69,18 +70,17 @@ export function NoteDialog({ open, onOpenChange, doc, onNoteAdded }: NoteDialogP
     setErrorMessage(null);
 
     try {
-      const res = await fetch(`/api/documents/${doc.docId}/notes`, {
+      const data = await apiFetchJson<{ detail?: DocDetail }>(`/api/documents/${doc.docId}/notes`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           isi: isi.trim(),
           versionId: doc.currentVersionId,
         }),
+        fallbackError: "Gagal menyimpan catatan.",
       });
 
-      const data = (await res.json()) as { detail?: DocDetail; error?: string };
-      if (!res.ok || !data.detail) {
-        setErrorMessage(data.error ?? "Gagal menyimpan catatan.");
+      if (!data.detail) {
+        setErrorMessage("Gagal menyimpan catatan.");
         setSubmitting(false);
         return;
       }
@@ -89,8 +89,12 @@ export function NoteDialog({ open, onOpenChange, doc, onNoteAdded }: NoteDialogP
       router.refresh();
       onNoteAdded?.(data.detail);
       dialogRef.current?.close();
-    } catch {
-      setErrorMessage("Terjadi kendala jaringan saat menyimpan catatan.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menyimpan catatan.",
+      );
       setSubmitting(false);
     }
   };

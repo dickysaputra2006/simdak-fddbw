@@ -3,6 +3,7 @@
 import { FilePlus2, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Doc, Kriteria, Subkriteria } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -101,9 +102,8 @@ export function CreateDocumentDialog({
     setErrorMessage(null);
 
     try {
-      const res = await fetch("/api/documents", {
+      const data = await apiFetchJson<{ doc?: Doc }>("/api/documents", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prodiId,
           kriteriaId,
@@ -111,11 +111,11 @@ export function CreateDocumentDialog({
           namaDokumen: namaDokumen.trim(),
           deskripsi: deskripsi.trim(),
         }),
+        fallbackError: "Gagal menambah kebutuhan dokumen.",
       });
 
-      const data = (await res.json()) as { doc?: Doc; error?: string };
-      if (!res.ok || !data.doc) {
-        setErrorMessage(data.error ?? "Gagal menambah kebutuhan dokumen.");
+      if (!data.doc) {
+        setErrorMessage("Gagal menambah kebutuhan dokumen.");
         setSubmitting(false);
         return;
       }
@@ -123,8 +123,12 @@ export function CreateDocumentDialog({
       onCreated?.(data.doc);
       router.refresh();
       dialogRef.current?.close();
-    } catch {
-      setErrorMessage("Terjadi kendala jaringan saat menambah dokumen.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menambah dokumen.",
+      );
       setSubmitting(false);
     }
   };

@@ -651,6 +651,9 @@ export const STRINGS_ID = {
     invalidCredentialsTitle: "Gagal masuk",
     invalidCredentialsDescription:
       "Email/username atau kata sandi tidak sesuai, atau akun sedang dinonaktifkan.",
+    sessionExpiredTitle: "Sesi masuk Anda telah berakhir",
+    sessionExpiredDescription:
+      "Demi keamanan akun, masa berlaku sesi telah habis. Silakan masuk kembali untuk melanjutkan.",
     orGoogleDivider: "atau melalui Google Institusi",
     googleButton: "Masuk dengan Akun Google Institusi",
     emailInputLabel: "Email Institusi (Verifikasi Allowlist)",

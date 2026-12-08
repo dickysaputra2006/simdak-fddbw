@@ -1,11 +1,12 @@
 "use client";
 
-import { CloudCog, KeyRound, PlugZap, Save } from "lucide-react";
+import { CloudCog, Eye, EyeOff, KeyRound, PlugZap, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import type { GoogleConnectionTestResult } from "@/lib/google/connection-test";
 import type { ManagedSettingKey, MaskedSettingView } from "@/features/settings/settings-store";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface AdminGoogleSettingsPanelProps {
@@ -30,7 +31,27 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
   const [draft, setDraft] = useState<Record<ManagedSettingKey, string>>(() =>
     buildInitialDraft(initialSettings),
   );
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+
+  const maskableKeys = settings
+    .filter((item) => item.key !== "DATA_SOURCE" && item.key !== "GOOGLE_DRIVE_AUTH_MODE")
+    .map((item) => item.key);
+  const allRevealed =
+    maskableKeys.length > 0 && maskableKeys.every((key) => Boolean(revealedKeys[key]));
+
+  const toggleAllVisibility = () => {
+    const nextValue = !allRevealed;
+    const nextMap: Record<string, boolean> = {};
+    for (const key of maskableKeys) {
+      nextMap[key] = nextValue;
+    }
+    setRevealedKeys(nextMap);
+  };
+
+  const toggleFieldVisibility = (key: string) => {
+    setRevealedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
   const [testing, setTesting] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [testResult, setTestResult] = useState<GoogleConnectionTestResult | null>(null);
@@ -44,20 +65,14 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
     setSaveFeedback(null);
 
     try {
-      const res = await fetch("/api/admin/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings: draft }),
-      });
-      const data = (await res.json()) as {
+      const data = await apiFetchJson<{
         changedKeys?: string[];
         settings?: MaskedSettingView[];
-        error?: string;
-      };
-      if (!res.ok) {
-        setSaveFeedback({ ok: false, text: data.error ?? "Gagal menyimpan pengaturan." });
-        return;
-      }
+      }>("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ settings: draft }),
+        fallbackError: "Gagal menyimpan pengaturan.",
+      });
       if (Array.isArray(data.settings)) {
         setSettings(data.settings);
         setDraft(buildInitialDraft(data.settings));
@@ -71,10 +86,13 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
             : "Tidak ada perubahan nilai pengaturan baru untuk disimpan.",
       });
       router.refresh();
-    } catch {
+    } catch (err) {
       setSaveFeedback({
         ok: false,
-        text: "Terjadi kendala jaringan saat menyimpan pengaturan.",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Terjadi kendala jaringan saat menyimpan pengaturan.",
       });
     } finally {
       setSaving(false);
@@ -88,21 +106,25 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await fetch("/api/admin/settings/test-connection", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draft }),
-      });
-      const result = (await res.json()) as GoogleConnectionTestResult;
+      const result = await apiFetchJson<GoogleConnectionTestResult>(
+        "/api/admin/settings/test-connection",
+        {
+          method: "POST",
+          body: JSON.stringify({ draft }),
+        },
+      );
       setTestResult(result);
-    } catch {
+    } catch (err) {
       setTestResult({
         ok: false,
         checkedAt: new Date().toISOString(),
         driveAuthMode: draft.GOOGLE_DRIVE_AUTH_MODE,
         dataSource: draft.DATA_SOURCE,
         missingKeys: [],
-        message: "Gagal menghubungi endpoint pengujian koneksi Google.",
+        message:
+          err instanceof ApiClientError
+            ? err.message
+            : "Gagal menghubungi endpoint pengujian koneksi Google.",
       });
     } finally {
       setTesting(false);
@@ -112,11 +134,34 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
   return (
     <Card data-testid="google-settings-card">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <CloudCog aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
-          <span>{labels.heading}</span>
-        </CardTitle>
-        <CardDescription>{labels.description}</CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <CloudCog aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+              <span>{labels.heading}</span>
+            </CardTitle>
+            <CardDescription>{labels.description}</CardDescription>
+          </div>
+          <button
+            type="button"
+            onClick={toggleAllVisibility}
+            data-testid="btn-toggle-all-google-values"
+            aria-pressed={allRevealed}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-[var(--text)] transition-colors hover:border-[var(--brand-700)]"
+          >
+            {allRevealed ? (
+              <>
+                <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Sembunyikan Nilai</span>
+              </>
+            ) : (
+              <>
+                <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Tampilkan Nilai</span>
+              </>
+            )}
+          </button>
+        </div>
       </CardHeader>
 
       <CardContent>
@@ -182,22 +227,42 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
                       <option value="service_account">Service Account (Shared Drive)</option>
                     </select>
                   ) : (
-                    <input
-                      id={`setting-field-${item.key}`}
-                      type={item.isSecret ? "password" : "text"}
-                      data-testid={`setting-input-${item.key}`}
-                      value={draft[item.key] ?? ""}
-                      onChange={(e) => setDraft({ ...draft, [item.key]: e.target.value })}
-                      placeholder={
-                        item.isSecret
-                          ? item.hasValue
-                            ? `Tersimpan (${item.displayValue}) — isi untuk mengganti`
-                            : "Belum diisi — masukkan nilai rahasia"
-                          : `Masukkan ${item.key}`
-                      }
-                      autoComplete="off"
-                      className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-xs text-[var(--text)]"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id={`setting-field-${item.key}`}
+                        type={revealedKeys[item.key] ? "text" : "password"}
+                        data-testid={`setting-input-${item.key}`}
+                        value={draft[item.key] ?? ""}
+                        onChange={(e) => setDraft({ ...draft, [item.key]: e.target.value })}
+                        placeholder={
+                          item.isSecret
+                            ? item.hasValue
+                              ? `Tersimpan (${item.displayValue}) — isi untuk mengganti`
+                              : "Belum diisi — masukkan nilai rahasia"
+                            : `Masukkan ${item.key}`
+                        }
+                        autoComplete="off"
+                        className="min-h-10 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-xs text-[var(--text)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => toggleFieldVisibility(item.key)}
+                        data-testid={`btn-toggle-field-${item.key}`}
+                        aria-label={
+                          revealedKeys[item.key]
+                            ? `Sembunyikan ${item.label}`
+                            : `Tampilkan ${item.label}`
+                        }
+                        aria-pressed={Boolean(revealedKeys[item.key])}
+                        className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--text)]"
+                      >
+                        {revealedKeys[item.key] ? (
+                          <EyeOff aria-hidden="true" className="h-4 w-4" />
+                        ) : (
+                          <Eye aria-hidden="true" className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
                   )}
 
                   {item.isSecret ? (

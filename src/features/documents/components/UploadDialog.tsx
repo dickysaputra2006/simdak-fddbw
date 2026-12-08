@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { validateUploadedFileInput } from "@/features/documents/state-machine";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Doc, DocDetail } from "@/lib/domain/types";
 import { formatFileSize } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -163,14 +164,17 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
         formData.append("file", selectedFile);
       }
 
-      const res = await fetch(`/api/documents/${doc.docId}/versions`, {
-        method: "POST",
-        body: formData,
-      });
+      const data = await apiFetchJson<{ detail?: DocDetail }>(
+        `/api/documents/${doc.docId}/versions`,
+        {
+          method: "POST",
+          body: formData,
+          fallbackError: "Gagal mengunggah berkas.",
+        },
+      );
 
-      const data = (await res.json()) as { detail?: DocDetail; error?: string };
-      if (!res.ok || !data.detail) {
-        setErrorMessage(data.error ?? "Gagal mengunggah berkas.");
+      if (!data.detail) {
+        setErrorMessage("Gagal mengunggah berkas.");
         setSubmitting(false);
         return;
       }
@@ -179,8 +183,12 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
       router.refresh();
       onUploaded?.(data.detail);
       dialogRef.current?.close();
-    } catch {
-      setErrorMessage("Terjadi kendala jaringan saat mengunggah berkas.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat mengunggah berkas.",
+      );
       setSubmitting(false);
     }
   };

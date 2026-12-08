@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { STICKY_TH_CLASS, StickyTableContainer } from "@/components/ui/StickyTableContainer";
 import type { ManagedCriterion } from "@/features/master-data/master-store";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Prodi, ProdiSectionConfig } from "@/lib/domain/types";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -149,16 +150,15 @@ export function AdminCriteriaSectionsPanel({
   const fetchSectionsForProdi = async (prodiId: string) => {
     setLoadingSections(true);
     try {
-      const res = await fetch(
+      const data = await apiFetchJson<{ sections?: ProdiSectionConfig[] }>(
         `/api/admin/prodi-sections?prodiId=${encodeURIComponent(prodiId)}&includeInactive=1`,
         { cache: "no-store" },
       );
-      if (res.ok) {
-        const data = (await res.json()) as { sections?: ProdiSectionConfig[] };
-        if (Array.isArray(data.sections)) {
-          setSections(data.sections);
-        }
+      if (Array.isArray(data.sections)) {
+        setSections(data.sections);
       }
+    } catch {
+      // Sesi 401 ditangani otomatis oleh apiFetchJson
     } finally {
       setLoadingSections(false);
     }
@@ -179,11 +179,10 @@ export function AdminCriteriaSectionsPanel({
 
     try {
       const isCreate = critForm.mode === "create";
-      const res = await fetch(
+      const data = await apiFetchJson<{ criteria?: ManagedCriterion[] }>(
         isCreate ? "/api/admin/criteria" : `/api/admin/criteria/${critForm.kriteriaId}`,
         {
           method: isCreate ? "POST" : "PATCH",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             isCreate
               ? {
@@ -196,14 +195,9 @@ export function AdminCriteriaSectionsPanel({
                   urutan: critForm.urutan,
                 },
           ),
+          fallbackError: "Gagal menyimpan kriteria.",
         },
       );
-      const data = (await res.json()) as { criteria?: ManagedCriterion[]; error?: string };
-      if (!res.ok) {
-        setDialogError(data.error ?? "Gagal menyimpan kriteria.");
-        setSubmitting(false);
-        return;
-      }
       if (Array.isArray(data.criteria)) {
         setCriteria(data.criteria);
       }
@@ -214,8 +208,12 @@ export function AdminCriteriaSectionsPanel({
       );
       critDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat menyimpan kriteria.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menyimpan kriteria.",
+      );
       setSubmitting(false);
     }
   };
@@ -230,13 +228,12 @@ export function AdminCriteriaSectionsPanel({
 
     try {
       const isCreate = secForm.mode === "create";
-      const res = await fetch(
+      const data = await apiFetchJson<{ sections?: ProdiSectionConfig[] }>(
         isCreate
           ? "/api/admin/prodi-sections"
           : `/api/admin/prodi-sections/${encodeURIComponent(secForm.bagianId ?? "")}`,
         {
           method: isCreate ? "POST" : "PATCH",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             isCreate
               ? {
@@ -251,55 +248,60 @@ export function AdminCriteriaSectionsPanel({
                   urutan: secForm.urutan,
                 },
           ),
+          fallbackError: "Gagal menyimpan bagian Program Studi.",
         },
       );
-      const data = (await res.json()) as { sections?: ProdiSectionConfig[]; error?: string };
-      if (!res.ok) {
-        setDialogError(data.error ?? "Gagal menyimpan bagian Program Studi.");
-        setSubmitting(false);
-        return;
-      }
       if (Array.isArray(data.sections)) {
         setSections(data.sections);
       }
       setFeedback(`Bagian ${secForm.subkriteriaId} untuk ${secForm.prodiId} berhasil disimpan.`);
       secDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat menyimpan bagian Program Studi.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat menyimpan bagian Program Studi.",
+      );
       setSubmitting(false);
     }
   };
 
   const handleRestoreCriterion = async (item: ManagedCriterion) => {
-    const res = await fetch(`/api/admin/criteria/${item.kriteriaId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ aktif: true }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { criteria?: ManagedCriterion[] };
+    try {
+      const data = await apiFetchJson<{ criteria?: ManagedCriterion[] }>(
+        `/api/admin/criteria/${item.kriteriaId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ aktif: true }),
+        },
+      );
       if (Array.isArray(data.criteria)) {
         setCriteria(data.criteria);
       }
       setFeedback(`Kriteria ${item.kriteriaId} diaktifkan kembali.`);
       router.refresh();
+    } catch {
+      // Sesi 401 ditangani otomatis oleh apiFetchJson
     }
   };
 
   const handleRestoreSection = async (item: ProdiSectionConfig) => {
-    const res = await fetch(`/api/admin/prodi-sections/${encodeURIComponent(item.bagianId)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ aktif: true }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { sections?: ProdiSectionConfig[] };
+    try {
+      const data = await apiFetchJson<{ sections?: ProdiSectionConfig[] }>(
+        `/api/admin/prodi-sections/${encodeURIComponent(item.bagianId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ aktif: true }),
+        },
+      );
       if (Array.isArray(data.sections)) {
         setSections(data.sections);
       }
       setFeedback(`Bagian ${item.subkriteriaId} pada ${item.prodiId} diaktifkan kembali.`);
       router.refresh();
+    } catch {
+      // Sesi 401 ditangani otomatis oleh apiFetchJson
     }
   };
 
@@ -313,33 +315,25 @@ export function AdminCriteriaSectionsPanel({
 
     try {
       if (deleteTarget.kind === "criterion") {
-        const res = await fetch(`/api/admin/criteria/${deleteTarget.item.kriteriaId}`, {
-          method: "DELETE",
-        });
-        const data = (await res.json()) as { criteria?: ManagedCriterion[]; error?: string };
-        if (!res.ok) {
-          setDialogError(data.error ?? "Gagal menghapus kriteria.");
-          setSubmitting(false);
-          return;
-        }
+        const data = await apiFetchJson<{ criteria?: ManagedCriterion[] }>(
+          `/api/admin/criteria/${deleteTarget.item.kriteriaId}`,
+          {
+            method: "DELETE",
+            fallbackError: "Gagal menghapus kriteria.",
+          },
+        );
         if (Array.isArray(data.criteria)) {
           setCriteria(data.criteria);
         }
         setFeedback(`Kriteria ${deleteTarget.item.kriteriaId} diperbarui.`);
       } else {
-        const res = await fetch(
+        const data = await apiFetchJson<{ sections?: ProdiSectionConfig[] }>(
           `/api/admin/prodi-sections/${encodeURIComponent(deleteTarget.item.bagianId)}`,
-          { method: "DELETE" },
+          {
+            method: "DELETE",
+            fallbackError: "Gagal menghapus bagian Program Studi.",
+          },
         );
-        const data = (await res.json()) as {
-          sections?: ProdiSectionConfig[];
-          error?: string;
-        };
-        if (!res.ok) {
-          setDialogError(data.error ?? "Gagal menghapus bagian Program Studi.");
-          setSubmitting(false);
-          return;
-        }
         if (Array.isArray(data.sections)) {
           setSections(data.sections);
         }
@@ -349,8 +343,12 @@ export function AdminCriteriaSectionsPanel({
       }
       deleteDialogRef.current?.close();
       router.refresh();
-    } catch {
-      setDialogError("Terjadi kendala jaringan saat memproses penghapusan.");
+    } catch (err) {
+      setDialogError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memproses penghapusan.",
+      );
       setSubmitting(false);
     }
   };

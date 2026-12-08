@@ -16,12 +16,15 @@ function LoginFormContent() {
   const errorBannerId = useId();
 
   const initialErrorParam = searchParams.get("error");
+  const initialReasonParam = searchParams.get("reason");
   const nextPath = searchParams.get("next") ?? undefined;
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [submittingPassword, setSubmittingPassword] = useState(false);
-  const [errorCode, setErrorCode] = useState<string | null>(initialErrorParam);
+  const [errorCode, setErrorCode] = useState<string | null>(
+    initialErrorParam ?? (initialReasonParam === "expired" ? "expired" : null),
+  );
   const [customErrorMessage, setCustomErrorMessage] = useState<string | null>(null);
 
   const handlePasswordSignIn = async (event: FormEvent<HTMLFormElement>) => {
@@ -75,6 +78,7 @@ function LoginFormContent() {
 
   const isDomainError = errorCode === "domain";
   const isCredentialsError = errorCode === "credentials";
+  const isExpiredSession = errorCode === "expired";
 
   return (
     <Card className="w-full max-w-md shadow-sm" data-testid="login-card">
@@ -99,7 +103,7 @@ function LoginFormContent() {
               data-testid="login-error-alert"
               className="flex items-start gap-2.5 rounded-xl border border-[var(--status-revision-dot)]/40 bg-[var(--status-revision-bg)] p-3.5 text-xs text-[var(--status-revision-fg)]"
             >
-              {isDomainError ? (
+              {isDomainError || isExpiredSession ? (
                 <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
               ) : (
                 <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
@@ -108,16 +112,21 @@ function LoginFormContent() {
                 <p className="font-bold">
                   {isDomainError
                     ? STRINGS_ID.loginPage.domainErrorTitle
-                    : isCredentialsError
-                      ? STRINGS_ID.loginPage.invalidCredentialsTitle
-                      : STRINGS_ID.loginPage.unregisteredTitle}
+                    : isExpiredSession
+                      ? STRINGS_ID.loginPage.sessionExpiredTitle
+                      : isCredentialsError
+                        ? STRINGS_ID.loginPage.invalidCredentialsTitle
+                        : STRINGS_ID.loginPage.unregisteredTitle}
                 </p>
                 <p className="mt-0.5 leading-relaxed">
                   {isDomainError
                     ? STRINGS_ID.loginPage.domainErrorDescription
-                    : isCredentialsError
-                      ? (customErrorMessage ?? STRINGS_ID.loginPage.invalidCredentialsDescription)
-                      : STRINGS_ID.loginPage.unregisteredDescription}
+                    : isExpiredSession
+                      ? STRINGS_ID.loginPage.sessionExpiredDescription
+                      : isCredentialsError
+                        ? (customErrorMessage ??
+                          STRINGS_ID.loginPage.invalidCredentialsDescription)
+                        : STRINGS_ID.loginPage.unregisteredDescription}
                 </p>
               </div>
             </div>

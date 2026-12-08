@@ -4,6 +4,7 @@ import { CircleCheck, RotateCcw, ShieldCheck, TriangleAlert, X } from "lucide-re
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useRole } from "@/features/auth/components/RoleContext";
+import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import type { Doc, DocDetail, StatusAction } from "@/lib/domain/types";
 import { getVerificationSideForRole } from "@/features/verification/rules";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -95,19 +96,21 @@ export function VerifyDialog({
     setErrorMessage(null);
 
     try {
-      const res = await fetch(`/api/documents/${doc.docId}/transition`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: activeAction,
-          note: note.trim() || undefined,
-          expectedRowVersion: doc.rowVersion,
-        }),
-      });
+      const data = await apiFetchJson<{ detail?: DocDetail }>(
+        `/api/documents/${doc.docId}/transition`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: activeAction,
+            note: note.trim() || undefined,
+            expectedRowVersion: doc.rowVersion,
+          }),
+          fallbackError: "Gagal memproses keputusan verifikasi.",
+        },
+      );
 
-      const data = (await res.json()) as { detail?: DocDetail; error?: string };
-      if (!res.ok || !data.detail) {
-        setErrorMessage(data.error ?? "Gagal memproses keputusan verifikasi.");
+      if (!data.detail) {
+        setErrorMessage("Gagal memproses keputusan verifikasi.");
         setSubmitting(false);
         return;
       }
@@ -116,8 +119,12 @@ export function VerifyDialog({
       router.refresh();
       onVerified?.(data.detail);
       dialogRef.current?.close();
-    } catch {
-      setErrorMessage("Terjadi kendala jaringan saat memproses verifikasi.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : "Terjadi kendala jaringan saat memproses verifikasi.",
+      );
       setSubmitting(false);
     }
   };
