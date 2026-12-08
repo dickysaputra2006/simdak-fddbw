@@ -49,6 +49,7 @@ export interface DocumentTableProps {
   stickyToolbar?: boolean;
   heading?: string;
   description?: string;
+  hideHeader?: boolean;
 }
 
 function renderSuperAdminSideVoteLine(
@@ -91,6 +92,7 @@ export function DocumentTable({
   stickyToolbar = false,
   heading,
   description,
+  hideHeader = false,
 }: DocumentTableProps) {
   const router = useRouter();
   const captionId = useId();
@@ -228,12 +230,18 @@ export function DocumentTable({
         }`}
       >
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 id={captionId} className="text-base font-bold text-[var(--text)]">
+          {hideHeader ? (
+            <h2 id={captionId} className="sr-only">
               {resolvedHeading}
             </h2>
-            <p className="text-xs text-[var(--text-muted)]">{resolvedDescription}</p>
-          </div>
+          ) : (
+            <div>
+              <h2 id={captionId} className="text-base font-bold text-[var(--text)]">
+                {resolvedHeading}
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">{resolvedDescription}</p>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <div className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
               {STRINGS_ID.documentTable.showingPrefix}{" "}

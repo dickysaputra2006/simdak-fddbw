@@ -3,6 +3,10 @@
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { DocumentTable } from "@/features/documents/components/DocumentTable";
+import { LiveRefreshBadge } from "@/components/ui/LiveRefreshBadge";
+import { useRole } from "@/features/auth/components/RoleContext";
+import { isAuthenticatedUser } from "@/lib/authz/authorize";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import type {
   Doc,
   DocStatus,
@@ -34,6 +38,10 @@ export function VerifikasiQueueClient({
   subtitle,
   votesByDocId,
 }: VerifikasiQueueClientProps) {
+  const { user, refreshNotifications } = useRole();
+  const liveRefresh = useLiveRefresh(isAuthenticatedUser(user), () => {
+    void refreshNotifications();
+  });
   const [activeStatus, setActiveStatus] = useState<DocStatus | "ALL">("MENUNGGU_VERIFIKASI");
 
   const queueChips: Array<{
@@ -88,6 +96,7 @@ export function VerifikasiQueueClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+          <LiveRefreshBadge state={liveRefresh} />
           {queueChips.map((chip) => {
             const isActive = activeStatus === chip.status;
             return (
@@ -122,7 +131,7 @@ export function VerifikasiQueueClient({
         onStatusChange={setActiveStatus}
         votesByDocId={votesByDocId}
         heading={STRINGS_ID.verifikasiPage.heading}
-        description={subtitle}
+        hideHeader
       />
     </div>
   );

@@ -50,7 +50,7 @@ test.describe("Tahap 2 — Dashboard Prodi TI, Perhitungan Stats, dan 3D Halus (
       // Verifikasi tampilan Mobile Dashboard sesuai Mockup 09
       const mobileView = page.getByTestId("mobile-dashboard-view");
       await expect(mobileView).toBeVisible();
-      await expect(mobileView.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+      await expect(mobileView.getByRole("heading", { name: "Dasbor" })).toBeVisible();
       await expect(mobileView.getByText("Program Studi Teknologi Informasi")).toBeVisible();
 
       // Pastikan di mobile memakai SVG statis dan tidak memuat kanvas WebGL

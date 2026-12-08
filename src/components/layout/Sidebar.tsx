@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   ChevronDown,
-  Download,
   FolderOpen,
   GraduationCap,
   House,
@@ -26,7 +26,7 @@ export const SIDEBAR_ICON_MAP: Record<SidebarMenuKey, LucideIcon> = {
   programStudi: GraduationCap,
   dokumenSaya: FolderOpen,
   verifikasi: ShieldCheck,
-  rekap: Download,
+  rekap: BarChart3,
   pengaturan: Settings,
 };
 

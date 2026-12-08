@@ -126,18 +126,14 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
             </div>
             {health.google.tokenExpired ? (
               <p className="leading-relaxed font-semibold text-[var(--status-revision-fg)]">
-                Token perlu dibuat ulang: jalankan{" "}
-                <code className="rounded bg-[var(--surface-subtle)] px-1 font-mono">
-                  pnpm google:token
-                </code>{" "}
-                lalu perbarui nilai di Pengaturan / <code className="font-mono">.env.local</code>{" "}
-                dan restart PM2 (<code className="font-mono">pm2 restart simdak</code>).
+                Token akses layanan Google perlu dibuat ulang. Perbarui token autentikasi di
+                Pengaturan Integrasi Google atau hubungi administrator server.
               </p>
             ) : (
               <p className="leading-relaxed text-[var(--text-muted)]">
-                Pastikan OAuth Consent Screen di Google Cloud Console tetap berstatus{" "}
-                <strong className="font-semibold text-[var(--text)]">In production</strong> agar
-                token tidak kedaluwarsa tiap 7 hari.
+                Pastikan status publikasi aplikasi OAuth di Google Cloud Console sudah{" "}
+                <strong className="font-semibold text-[var(--text)]">aktif penuh (produksi)</strong>{" "}
+                agar token tidak kedaluwarsa tiap 7 hari.
               </p>
             )}
           </div>
@@ -159,7 +155,7 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
                 }`}
               >
                 {!health.mysql.configured
-                  ? "Nonaktif (Mock)"
+                  ? "Nonaktif (Simulasi)"
                   : health.mysql.ok
                     ? "Terhubung"
                     : "Bermasalah"}

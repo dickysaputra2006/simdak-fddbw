@@ -105,9 +105,9 @@ export function MobileDashboardView({
         </div>
 
         <div className="relative z-10 max-w-[68%] space-y-1 pr-2">
-          <h2 className="text-[1.375rem] leading-tight font-extrabold tracking-[-0.02em] text-white">
+          <h1 className="text-[1.375rem] leading-tight font-extrabold tracking-[-0.02em] text-white">
             {STRINGS_ID.mobileDashboard.heroTitle}
-          </h2>
+          </h1>
           <p className="text-xs leading-snug font-medium text-white/85">
             {STRINGS_ID.mobileDashboard.heroSubtitle}
           </p>

@@ -36,7 +36,7 @@ import { ApiClientError, apiFetchJson } from "@/lib/api-client";
 import { canPerform } from "@/lib/authz/authorize";
 import { getVerificationSideForRole, hasSideAlreadyVoted } from "@/features/verification/rules";
 import type { DocDetail, StatusAction, VerificationSide } from "@/lib/domain/types";
-import { formatDateTimeWib, formatFileSize } from "@/lib/format";
+import { formatDateTimeWib, formatFileSize, getFileTypeLabel } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
 
 export interface DocumentDetailViewProps {
@@ -203,8 +203,14 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
 
   const uploaderDisplay = latestVersion?.diunggahOleh ?? STRINGS_ID.documentDetail.noUploaderYet;
 
+  const latestFileType = latestVersion
+    ? getFileTypeLabel(latestVersion.mimeType, latestVersion.namaBerkas)
+    : null;
+
   const fileSizeDisplay = latestVersion
-    ? `${formatFileSize(latestVersion.ukuranByte)} (PDF)`
+    ? latestFileType
+      ? `${formatFileSize(latestVersion.ukuranByte)} (${latestFileType})`
+      : formatFileSize(latestVersion.ukuranByte)
     : STRINGS_ID.documentDetail.noSizeYet;
 
   const descriptionDisplay = doc.deskripsi || STRINGS_ID.documentDetail.noDescriptionYet;
@@ -333,14 +339,20 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
 
       {/* Kartu Utama Detail Dokumen */}
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs">
-        {/* Bagian atas: Ikon PDF merah + Kode + Nama Dokumen + Pill Status */}
+        {/* Bagian atas: Badge tipe berkas + Kode + Nama Dokumen + Pill Status */}
         <div className="flex items-start gap-4">
           <div
             aria-hidden="true"
-            className="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-[var(--status-revision-dot)] bg-[var(--status-revision-bg)] text-[var(--status-revision-fg)] shadow-2xs"
+            className={`flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-xl border-2 shadow-2xs ${
+              latestFileType === "PDF"
+                ? "border-[var(--status-revision-dot)] bg-[var(--status-revision-bg)] text-[var(--status-revision-fg)]"
+                : latestFileType
+                  ? "border-[var(--brand-700)] bg-[var(--brand-100)] text-[var(--brand-900)]"
+                  : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"
+            }`}
           >
             <span className="text-xs font-extrabold tracking-tight">
-              {STRINGS_ID.mobileDashboard.pdfBadge}
+              {latestFileType ?? STRINGS_ID.documentDetail.noSizeYet}
             </span>
           </div>
 
@@ -516,7 +528,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                     <span aria-hidden="true" className="font-semibold text-[var(--text-muted)]">
                       :
                     </span>
-                    <dd className="font-semibold leading-relaxed text-[var(--text)]">
+                    <dd className="min-w-0 font-semibold leading-relaxed text-[var(--text)] break-words">
                       {row.value}
                     </dd>
                   </div>

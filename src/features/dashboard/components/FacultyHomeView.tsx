@@ -4,9 +4,13 @@ import Link from "next/link";
 import { ArrowRight, Bell, Building2, CheckCircle2, Clock, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { LiveRefreshBadge } from "@/components/ui/LiveRefreshBadge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { useRole } from "@/features/auth/components/RoleContext";
 import { hasSideAlreadyVoted } from "@/features/verification/rules";
+import { isAuthenticatedUser } from "@/lib/authz/authorize";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import type { Doc, Prodi, Role, Stats, VerificationVote } from "@/lib/domain/types";
 import { formatDateTimeWib, formatInteger } from "@/lib/format";
 import { STRINGS_ID } from "@/lib/strings.id";
@@ -24,6 +28,10 @@ export interface FacultyHomeViewProps {
 }
 
 export function FacultyHomeView({ userRole, prodiCards, verificationItems }: FacultyHomeViewProps) {
+  const { user, refreshNotifications } = useRole();
+  const liveRefresh = useLiveRefresh(isAuthenticatedUser(user), () => {
+    void refreshNotifications();
+  });
   const [filterMode, setFilterMode] = useState<"NEED_ACTION" | "ALL">("ALL");
 
   const annotatedItems = verificationItems.map((item) => {
@@ -56,23 +64,27 @@ export function FacultyHomeView({ userRole, prodiCards, verificationItems }: Fac
           </div>
           <div>
             <h1 className="text-lg font-bold text-[var(--text)] sm:text-xl">
-              Program Studi &amp; Antrean Verifikasi
+              {STRINGS_ID.sidebarMenu.beranda} &amp; Antrean Verifikasi
             </h1>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              Pilih salah satu dari 5 Program Studi di {STRINGS_ID.app.facultyName} atau periksa
-              notifikasi dokumen yang memerlukan verifikasi.
+              Pilih salah satu dari {formatInteger(prodiCards.length)} Program Studi di{" "}
+              {STRINGS_ID.app.facultyName} atau periksa notifikasi dokumen yang memerlukan
+              verifikasi.
             </p>
           </div>
         </div>
 
-        <Link
-          href="/verifikasi"
-          data-testid="faculty-home-verifikasi-link"
-          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-900)] px-4 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[var(--brand-800)]"
-        >
-          <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-          <span>Buka Halaman {STRINGS_ID.verifikasiPage.heading}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <LiveRefreshBadge state={liveRefresh} />
+          <Link
+            href="/verifikasi"
+            data-testid="faculty-home-verifikasi-link"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-900)] px-4 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[var(--brand-800)]"
+          >
+            <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+            <span>Buka Halaman {STRINGS_ID.verifikasiPage.heading}</span>
+          </Link>
+        </div>
       </section>
 
       {/* Grid Pilih 5 Program Studi */}
@@ -91,7 +103,7 @@ export function FacultyHomeView({ userRole, prodiCards, verificationItems }: Fac
 
         <div
           data-testid="faculty-home-prodi-grid"
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
         >
           {prodiCards.map(({ prodi, stats }) => {
             const uploadFraction = `${formatInteger(stats.terunggah)} / ${formatInteger(stats.kebutuhan)}`;

@@ -55,7 +55,7 @@ export const STRINGS_ID = {
     programStudi: "Program Studi",
     dokumenSaya: "Dokumen Saya",
     verifikasi: "Verifikasi Dokumen",
-    rekap: "Export / Rekap",
+    rekap: "Ekspor / Rekap",
     pengaturan: "Pengaturan",
   } satisfies Record<SidebarMenuKey, string>,
   roles: {
@@ -106,7 +106,7 @@ export const STRINGS_ID = {
     openDocumentDetail: "Lihat Detail",
   },
   mobileDashboard: {
-    heroTitle: "Dashboard",
+    heroTitle: "Dasbor",
     heroSubtitle: "Ringkasan dokumen akreditasi",
     prodiPrefix: "Program Studi",
     kebutuhanLabel: "Kebutuhan",
@@ -165,11 +165,11 @@ export const STRINGS_ID = {
     berandaHeading: "Ringkasan Akreditasi Fakultas",
     berandaDescription:
       "Pantau kesiapan dokumen bukti akreditasi program studi, progres unggahan, dan status verifikasi secara terpusat.",
-    openProdiDashboard: "Buka Dashboard Program Studi",
+    openProdiDashboard: "Buka Dasbor Program Studi",
     prodiIndexHeading: "Daftar Program Studi Fakultas Dharma Duta dan Brahma Widya",
     prodiIndexDescription:
-      "Pilih Program Studi untuk membuka dashboard kesiapan dokumen akreditasi dan progres capaian kriteria K1–K9.",
-    prodiIndexOpenButton: "Buka Dashboard Program Studi",
+      "Pilih Program Studi untuk membuka ringkasan kesiapan dokumen akreditasi dan progres capaian kriteria K1–K9.",
+    prodiIndexOpenButton: "Buka Dasbor Program Studi",
     prodiIndexRestrictedNote: "Akses dibatasi sesuai peran Program Studi Anda.",
     summaryTabTitle: "Ringkasan Capaian per Kriteria",
     summaryTabDescription:
@@ -331,10 +331,10 @@ export const STRINGS_ID = {
     sideAlreadyVotedHint:
       "Sisi Anda telah memberikan keputusan pada versi dokumen ini. Menunggu keputusan dari sisi lainnya.",
     adminActionsHeading: "Tindakan Super Admin",
-    btnAdminResetVerification: "Hapus / Reset Verifikasi",
+    btnAdminResetVerification: "Hapus / Atur Ulang Verifikasi",
     btnAdminDeleteFile: "Hapus Berkas Terkini",
     btnAdminDeleteDocument: "Hapus Dokumen",
-    confirmResetVerifTitle: "Konfirmasi Reset Verifikasi",
+    confirmResetVerifTitle: "Konfirmasi Atur Ulang Verifikasi",
     confirmResetVerifDesc:
       "Suara verifikasi aktif dari kedua pihak pada versi terkini akan dihapus dan status kembali Menunggu Verifikasi. Riwayat keputusan tetap tersimpan permanen.",
     confirmDeleteFileTitle: "Konfirmasi Hapus Berkas Terkini",
@@ -442,10 +442,10 @@ export const STRINGS_ID = {
     legendUnuploaded: "Belum",
     accreditationProgressTitle: "Progres Akreditasi",
     uploadProgressTitle: "Progres Unggah Bukti",
-    exportButton: "Export Laporan",
-    exportSelectedProdiButton: "Export Prodi Terpilih (.xlsx)",
+    exportButton: "Ekspor Laporan",
+    exportSelectedProdiButton: "Ekspor Prodi Terpilih (.xlsx)",
     exportOwnProdiButton: "Unduh Rekap Excel (.xlsx)",
-    exportAllProdiButton: "Export Semua Prodi (.xlsx)",
+    exportAllProdiButton: "Ekspor Semua Prodi (.xlsx)",
     exportCsvButton: "Unduh CSV Rekapitulasi",
     exportPdfButton: "Cetak / Simpan PDF",
     printKopTitle: "Sistem Dokumen Akreditasi — Fakultas Dharma Duta dan Brahma Widya",
@@ -490,16 +490,16 @@ export const STRINGS_ID = {
     verifyBackupButton: "Uji Verifikasi Checksum Cadangan",
     recoveryProcedureTitle: "Prosedur Pemulihan Darurat (SOP):",
     recoveryStep1:
-      "1. Jalankan perintah CLI `pnpm backup-sheets` secara berkala atau unduh berkas cadangan JSON dari panel ini.",
+      "1. Unduh berkas cadangan JSON dari panel ini secara berkala atau jadwalkan pencadangan server.",
     recoveryStep2:
-      "2. Pastikan variabel lingkungan `SHEETS_SPREADSHEET_ID` mengarah ke spreadsheet tujuan pemulihan.",
+      "2. Pastikan ID spreadsheet tujuan pemulihan telah dikonfigurasi pada Pengaturan Integrasi Google.",
     recoveryStep3:
-      "3. Jalankan `pnpm restore-sheets <path-berkas-cadangan.json>` untuk memverifikasi checksum SHA-256 dan memulihkan ke-10 tab secara otomatis.",
+      "3. Jalankan proses pemulihan cadangan oleh administrator server untuk memverifikasi checksum SHA-256 dan memulihkan ke-10 tab secara otomatis.",
     historyPanel: {
       heading: "Riwayat Unggahan & Riwayat Verifikasi",
       subtitle:
-        "Seluruh unggahan berkas dan keputusan verifikasi dicatat permanen (append-only) dan tidak dapat diubah atau dihapus.",
-      tabUploads: "Riwayat Upload",
+        "Seluruh unggahan berkas dan keputusan verifikasi tersimpan permanen dan tidak dapat diubah atau dihapus.",
+      tabUploads: "Riwayat Unggahan",
       tabVerifications: "Riwayat Verifikasi",
       filterProdi: "Semua Program Studi",
       filterUserPlaceholder: "Cari nama pengunggah/verifikator atau kode dokumen...",
@@ -507,7 +507,7 @@ export const STRINGS_ID = {
       filterTo: "Sampai",
       dateRangeInvalid: 'Tanggal "Sampai" tidak boleh lebih awal dari tanggal "Mulai dari".',
       applyFilterButton: "Terapkan Filter",
-      resetFiltersButton: "Reset",
+      resetFiltersButton: "Atur Ulang",
       emptyUploads: "Belum ada riwayat unggahan yang sesuai dengan filter.",
       emptyVerifications: "Belum ada riwayat verifikasi yang sesuai dengan filter.",
       colTime: "Waktu",
@@ -560,7 +560,7 @@ export const STRINGS_ID = {
       cancelButton: "Batal",
       confirmDeleteTitle: "Konfirmasi Hapus Program Studi",
       confirmDeleteDesc:
-        "Jika Program Studi masih memiliki dokumen, sistem akan menonaktifkannya secara aman (soft delete) agar riwayat tidak terputus.",
+        "Jika Program Studi masih memiliki dokumen, sistem akan menonaktifkannya secara sementara agar riwayat tidak terputus.",
       confirmDeleteSubmit: "Ya, Lanjutkan",
     },
     criteriaSectionsPanel: {
@@ -600,17 +600,17 @@ export const STRINGS_ID = {
       cancelBtn: "Batal",
       confirmDeleteTitle: "Konfirmasi Penghapusan",
       confirmDeleteCritDesc:
-        "Jika kriteria ini memiliki dokumen terkait, kriteria akan dinonaktifkan secara aman (soft delete) agar riwayat tetap utuh.",
+        "Jika kriteria ini memiliki dokumen terkait, kriteria akan dinonaktifkan secara sementara agar riwayat tetap utuh.",
       confirmDeleteSecDesc:
         "Bagian ini akan dinonaktifkan dari Program Studi terpilih dan dapat Anda aktifkan kembali kapan saja tanpa menghapus riwayat dokumen.",
       confirmDeleteSubmit: "Ya, Lanjutkan",
     },
     googleSettingsPanel: {
-      heading: "Pengaturan Integrasi Google Drive & Google Sheets (Runtime)",
+      heading: "Pengaturan Integrasi Google Drive & Google Sheets",
       description:
-        "Ubah ID Folder Google Drive, ID Spreadsheet Google Sheets, dan kredensial autentikasi secara langsung tanpa memulai ulang server. Nilai rahasia disimpan terenkripsi dan di-mask.",
+        "Ubah ID Folder Google Drive, ID Spreadsheet Google Sheets, dan kredensial autentikasi secara langsung tanpa memulai ulang server. Nilai rahasia disimpan terenkripsi dan disamarkan.",
       sourceBadgeDb: "Tersimpan di Database",
-      sourceBadgeEnv: "Dari Environment Server",
+      sourceBadgeEnv: "Dari Pengaturan Server",
       sourceBadgeUnset: "Belum Diatur",
       saveButton: "Simpan Pengaturan",
       savingButton: "Menyimpan...",

@@ -51,6 +51,46 @@ export function formatFileSize(bytes: number): string {
 }
 
 /**
+ * Menentukan label singkat jenis berkas dari tipe MIME atau ekstensi nama berkas.
+ */
+export function getFileTypeLabel(
+  mimeType?: string | null,
+  fileName?: string | null,
+): string | null {
+  const mime = (mimeType ?? "").toLowerCase();
+  const ext = (fileName ?? "").split(".").pop()?.trim().toLowerCase() ?? "";
+
+  if (mime === "application/pdf" || ext === "pdf") {
+    return "PDF";
+  }
+  if (
+    mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    ext === "docx"
+  ) {
+    return "DOCX";
+  }
+  if (mime === "application/msword" || ext === "doc") {
+    return "DOC";
+  }
+  if (
+    mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    ext === "xlsx"
+  ) {
+    return "XLSX";
+  }
+  if (mime === "application/vnd.ms-excel" || ext === "xls") {
+    return "XLS";
+  }
+  if (!mime && !fileName) {
+    return null;
+  }
+  if (ext && ext.length <= 5 && /^[a-z0-9]+$/.test(ext)) {
+    return ext.toUpperCase();
+  }
+  return "BERKAS";
+}
+
+/**
  * Memformat waktu ISO atau Date ke zona waktu Asia/Jakarta
  * (contoh: "3 Nov 2026, 10.15 WIB").
  */
@@ -108,4 +148,43 @@ export function formatDateTimeCsvWib(input: string | Date | null | undefined): s
   const minute = (map.get("minute") ?? "00").padStart(2, "0");
 
   return `${day}-${month}-${year} ${hour}:${minute}`;
+}
+
+const JAKARTA_ISO_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const JAKARTA_SHORT_DATE_ONLY_FORMAT = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/**
+ * Mengembalikan tanggal hari ini pada zona waktu Asia/Jakarta dalam format `YYYY-MM-DD`.
+ */
+export function getTodayIsoDateWib(now: Date = new Date()): string {
+  return JAKARTA_ISO_DATE_FORMAT.format(now);
+}
+
+/**
+ * Memformat tanggal `YYYY-MM-DD` (atau ISO) menjadi tampilan tanggal ringkas Indonesia (mis. "8 Des 2026").
+ */
+export function formatDateOnlyWib(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return "-";
+  }
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  const date = isoMatch
+    ? new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T12:00:00+07:00`)
+    : new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  return JAKARTA_SHORT_DATE_ONLY_FORMAT.format(date);
 }
