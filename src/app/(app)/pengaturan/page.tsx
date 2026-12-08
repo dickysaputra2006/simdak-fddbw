@@ -105,7 +105,7 @@ export default async function PengaturanPage() {
       <Card data-testid="audit-log-card">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Shield aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+            <Shield aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
             <span>{STRINGS_ID.pengaturanPage.auditLogHeading}</span>
           </CardTitle>
         </CardHeader>
@@ -159,7 +159,7 @@ export default async function PengaturanPage() {
                           {formatDateTimeWib(log.waktu)}
                         </td>
                         <td className="px-3 py-2.5 font-semibold text-[var(--text)]">{log.userId}</td>
-                        <td className="px-3 py-2.5 font-semibold text-[var(--brand-700)]">
+                        <td className="px-3 py-2.5 font-semibold text-[var(--brand-fg)]">
                           {log.aksi}
                         </td>
                         <td className="px-3 py-2.5 font-mono font-bold text-[var(--text)]">
@@ -188,7 +188,7 @@ export default async function PengaturanPage() {
     >
       <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.pengaturan }]} />
       <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--text)]">
-        <Settings aria-hidden="true" className="h-5 w-5 text-[var(--brand-700)]" />
+        <Settings aria-hidden="true" className="h-5 w-5 text-[var(--brand-fg)]" />
         <span>{STRINGS_ID.shellPages.pengaturanTitle}</span>
       </h1>
 

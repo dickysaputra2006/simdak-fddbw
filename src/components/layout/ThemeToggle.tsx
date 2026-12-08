@@ -139,7 +139,7 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
         {isDark ? (
           <Sun aria-hidden="true" className="h-4 w-4 text-[var(--accent-500)]" />
         ) : (
-          <Moon aria-hidden="true" className="h-4 w-4 text-[var(--brand-900)]" />
+          <Moon aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
         )}
       </button>
     );

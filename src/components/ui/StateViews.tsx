@@ -29,7 +29,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <Card className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-900)]">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
         <Icon aria-hidden="true" className="h-6 w-6" />
       </div>
       <h2 className="text-base font-semibold text-[var(--text)]">{title}</h2>

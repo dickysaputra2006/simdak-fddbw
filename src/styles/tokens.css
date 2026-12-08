@@ -1,10 +1,14 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
   /* Palet Warna Utama & Aksen */
   --brand-900: #0b4f3a;
   --brand-800: #0f5d44;
   --brand-700: #146c4e;
+  --brand-fg-light: #0f5d44;
+  --brand-fg-dark: #6ee7b7;
   --brand-100-light: #dcf5ea;
   --brand-100-dark: #16372d;
 
@@ -70,6 +74,7 @@
   --progress-track-dark: #1f3a32;
 
   /* Nilai Aktif Default (Mode Terang) */
+  --brand-fg: var(--brand-fg-light);
   --brand-100: var(--brand-100-light);
   --bg: var(--bg-light);
   --surface: var(--surface-light);
@@ -92,6 +97,7 @@
 
   /* Fallback untuk peramban tanpa dukungan light-dark() */
   @media (prefers-color-scheme: dark) {
+    --brand-fg: var(--brand-fg-dark);
     --brand-100: var(--brand-100-dark);
     --bg: var(--bg-dark);
     --surface: var(--surface-dark);
@@ -114,6 +120,7 @@
   }
 
   @supports (color: light-dark(white, black)) {
+    --brand-fg: light-dark(var(--brand-fg-light), var(--brand-fg-dark));
     --brand-100: light-dark(var(--brand-100-light), var(--brand-100-dark));
     --bg: light-dark(var(--bg-light), var(--bg-dark));
     --surface: light-dark(var(--surface-light), var(--surface-dark));
@@ -169,6 +176,7 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
+  --brand-fg: var(--brand-fg-dark);
   --brand-100: var(--brand-100-dark);
   --bg: var(--bg-dark);
   --surface: var(--surface-dark);
@@ -190,6 +198,7 @@ html[data-theme="dark"] {
 
 html[data-theme="light"] {
   color-scheme: light;
+  --brand-fg: var(--brand-fg-light);
   --brand-100: var(--brand-100-light);
   --bg: var(--bg-light);
   --surface: var(--surface-light);

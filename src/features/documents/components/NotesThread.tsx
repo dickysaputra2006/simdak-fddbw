@@ -31,7 +31,7 @@ export function NotesThread({ notes }: NotesThreadProps) {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <MessageSquareText aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+                <MessageSquareText aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
                 <span className="font-bold text-[var(--text)]">{note.penulis}</span>
                 <span className="rounded-full bg-[var(--accent-500)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-on-gold)]">
                   {roleLabel}

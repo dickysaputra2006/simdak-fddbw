@@ -123,7 +123,7 @@ export function CriteriaCard({ item, selected = false, onSelect }: CriteriaCardP
       <div className="flex items-start gap-3">
         <div
           aria-hidden="true"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-700)]"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]"
         >
           <Icon className="h-5 w-5" />
         </div>
@@ -140,7 +140,7 @@ export function CriteriaCard({ item, selected = false, onSelect }: CriteriaCardP
             </div>
             <ChevronRight
               aria-hidden="true"
-              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-700)]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand-fg)]"
             />
           </div>
 

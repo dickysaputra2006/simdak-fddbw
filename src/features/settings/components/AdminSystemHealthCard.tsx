@@ -59,7 +59,7 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Activity aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+              <Activity aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
               <span>Kesehatan Sistem &amp; Pemeliharaan</span>
             </CardTitle>
             <CardDescription>
@@ -103,7 +103,7 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-xs">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-bold text-[var(--text)]">
-                <CloudCheck aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+                <CloudCheck aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
                 <span>Koneksi Google Drive &amp; Sheets</span>
               </span>
               <span
@@ -160,7 +160,7 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-xs">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-bold text-[var(--text)]">
-                <Database aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+                <Database aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
                 <span>Basis Data MySQL</span>
               </span>
               <span
@@ -186,7 +186,7 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-xs">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-bold text-[var(--text)]">
-                <HardDriveDownload aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+                <HardDriveDownload aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
                 <span>Cadangan Data Berkala</span>
               </span>
               <span
@@ -208,7 +208,7 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
               <a
                 href="/api/admin/backup?download=1"
                 download
-                className="inline-flex items-center gap-1.5 font-bold text-[var(--brand-700)] hover:underline"
+                className="inline-flex items-center gap-1.5 font-bold text-[var(--brand-fg)] hover:underline"
               >
                 <Download aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>Unduh Cadangan JSON Sekarang</span>

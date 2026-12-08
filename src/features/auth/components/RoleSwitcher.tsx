@@ -100,15 +100,19 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-700)]">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
               <UserCheck aria-hidden="true" className="h-5 w-5" />
             </div>
             <div>
               <h2 id={titleId} className="text-sm font-bold text-[var(--text)]">
-                {STRINGS_ID.roleSwitcher.dialogTitle}
+                {demoMode
+                  ? STRINGS_ID.roleSwitcher.dialogTitle
+                  : STRINGS_ID.roleSwitcher.profileDialogTitle}
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                {STRINGS_ID.roleSwitcher.dialogSubtitle}
+                {demoMode
+                  ? STRINGS_ID.roleSwitcher.dialogSubtitle
+                  : STRINGS_ID.roleSwitcher.profileDialogSubtitle}
               </p>
             </div>
           </div>
@@ -123,7 +127,7 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
           </button>
         </div>
 
-        {/* Pilihan 4 Role Demo */}
+        {/* Profil Pengguna Aktif (Produksi) atau Pilihan Role Demo */}
         {demoMode ? (
           <div className="flex flex-col gap-2.5 p-5">
             {ROLES.map((roleKey) => {
@@ -177,59 +181,84 @@ export function RoleSwitcher({ open, onOpenChange }: RoleSwitcherProps) {
               );
             })}
           </div>
-        ) : null}
-
-        {/* Daftar Notifikasi Pengguna Aktif */}
-        <div className="border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-4">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--text)]">
-              <Shield aria-hidden="true" className="h-3.5 w-3.5 text-[var(--brand-700)]" />
-              <span>
-                {STRINGS_ID.roleSwitcher.notificationsHeading} ({unreadCount})
-              </span>
-            </h3>
-            {unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => void markAllNotificationsRead()}
-                className="text-xs font-semibold text-[var(--brand-700)] hover:underline"
+        ) : (
+          <div className="p-5">
+            <div className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]/40 p-3.5">
+              <span
+                aria-hidden="true"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--brand-900)] text-xs font-bold text-white"
               >
-                {STRINGS_ID.roleSwitcher.markAllReadButton}
-              </button>
-            ) : null}
+                {getUserInitials(user.nama)}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-[var(--text)]">{user.nama}</span>
+                  <span className="inline-flex items-center rounded-full bg-[var(--accent-500)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-on-gold)]">
+                    {STRINGS_ID.roles[user.role]}
+                  </span>
+                </div>
+                <p className="truncate text-xs text-[var(--text-muted)]">{user.email}</p>
+                <p className="text-xs leading-snug text-[var(--text-muted)]">
+                  {ROLE_DESCRIPTIONS[user.role]}
+                </p>
+              </div>
+            </div>
           </div>
+        )}
 
-          {notifications.length > 0 ? (
-            <ul className="max-h-36 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3">
-              {notifications.slice(0, 6).map((notif) => (
-                <li key={notif.notifId} className="py-2 text-xs">
-                  <Link
-                    href={`/dokumen/${notif.docId}`}
-                    onClick={() => dialogRef.current?.close()}
-                    className="block hover:underline"
-                  >
-                    <p
-                      className={`${
-                        notif.dibaca
-                          ? "font-medium text-[var(--text-muted)]"
-                          : "font-bold text-[var(--text)]"
-                      }`}
+        {/* Daftar Notifikasi Pengguna Aktif (hanya peran yang menerima notifikasi dokumen) */}
+        {demoMode || user.role !== "SUPER_ADMIN" ? (
+          <div className="border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--text)]">
+                <Shield aria-hidden="true" className="h-3.5 w-3.5 text-[var(--brand-fg)]" />
+                <span>
+                  {STRINGS_ID.roleSwitcher.notificationsHeading} ({unreadCount})
+                </span>
+              </h3>
+              {unreadCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void markAllNotificationsRead()}
+                  className="text-xs font-semibold text-[var(--brand-fg)] hover:underline"
+                >
+                  {STRINGS_ID.roleSwitcher.markAllReadButton}
+                </button>
+              ) : null}
+            </div>
+
+            {notifications.length > 0 ? (
+              <ul className="max-h-36 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3">
+                {notifications.slice(0, 6).map((notif) => (
+                  <li key={notif.notifId} className="py-2 text-xs">
+                    <Link
+                      href={`/dokumen/${notif.docId}`}
+                      onClick={() => dialogRef.current?.close()}
+                      className="block hover:underline"
                     >
-                      {notif.pesan}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                      {formatDateTimeWib(notif.dibuatPada)}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-[var(--text-muted)]">
-              {STRINGS_ID.a11y.noUnreadNotifications}
-            </p>
-          )}
-        </div>
+                      <p
+                        className={`${
+                          notif.dibaca
+                            ? "font-medium text-[var(--text-muted)]"
+                            : "font-bold text-[var(--text)]"
+                        }`}
+                      >
+                        {notif.pesan}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        {formatDateTimeWib(notif.dibuatPada)}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">
+                {STRINGS_ID.a11y.noUnreadNotifications}
+              </p>
+            )}
+          </div>
+        ) : null}
 
         <div className="flex items-center justify-end border-t border-[var(--border)] px-5 py-3">
           <button

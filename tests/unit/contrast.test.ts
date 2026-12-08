@@ -71,5 +71,19 @@ describe("Verifikasi kontras warna WCAG AA (DESIGN_SYSTEM.md §1 & §9)", () => 
     expect(
       contrastRatio(parseHexColor("#0F172A"), parseHexColor("#EAB308")),
     ).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT_MIN);
+
+    // Token semantik teks/tautan hijau (--brand-fg) pada mode terang & mode gelap
+    expect(
+      contrastRatio(parseHexColor("#0F5D44"), parseHexColor("#FFFFFF")),
+    ).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT_MIN);
+    expect(
+      contrastRatio(parseHexColor("#0F5D44"), parseHexColor("#DCF5EA")),
+    ).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT_MIN);
+    expect(
+      contrastRatio(parseHexColor("#6EE7B7"), parseHexColor("#12201C")),
+    ).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT_MIN);
+    expect(
+      contrastRatio(parseHexColor("#6EE7B7"), parseHexColor("#16372D")),
+    ).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT_MIN);
   });
 });

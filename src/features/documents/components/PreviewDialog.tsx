@@ -149,7 +149,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
         <div className="flex flex-col">
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-700)]">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
                 <Eye aria-hidden="true" className="h-5 w-5" />
               </div>
               <div>
@@ -190,7 +190,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3.5 text-xs">
                   <div className="flex items-center gap-2.5">
-                    <FileText aria-hidden="true" className="h-5 w-5 text-[var(--brand-700)]" />
+                    <FileText aria-hidden="true" className="h-5 w-5 text-[var(--brand-fg)]" />
                     <div>
                       <p className="font-bold text-[var(--text)]">{payload.namaBerkas}</p>
                       <p className="text-[var(--text-muted)]">
@@ -206,7 +206,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
                 </div>
 
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-xs leading-relaxed">
-                  <p className="font-bold text-[var(--brand-700)]">
+                  <p className="font-bold text-[var(--brand-fg)]">
                     {payload.prodiNama} &bull; {payload.kriteriaLabel}
                   </p>
                   <h3 className="mt-1 text-sm font-bold text-[var(--text)]">
@@ -242,7 +242,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
                           <a
                             href={payload.downloadUrl ?? `${payload.streamUrl}&download=1`}
                             download={payload.namaBerkas}
-                            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--brand-700)] hover:bg-[var(--brand-100)]/40"
+                            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--brand-fg)] hover:bg-[var(--brand-100)]/40"
                           >
                             <Download aria-hidden="true" className="h-3.5 w-3.5" />
                             <span>{STRINGS_ID.previewDialog.downloadButton}</span>
@@ -291,7 +291,7 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="preview-download-link"
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--brand-700)] hover:bg-[var(--brand-100)]/40"
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--brand-fg)] hover:bg-[var(--brand-100)]/40"
                 >
                   <Download aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{STRINGS_ID.previewDialog.downloadButton}</span>

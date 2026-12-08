@@ -149,7 +149,7 @@ export function AdminHistoryPanel({
     <Card data-testid="admin-history-panel">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <History aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+          <History aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
           <span>{labels.heading}</span>
         </CardTitle>
         <CardDescription>{labels.subtitle}</CardDescription>
@@ -456,7 +456,7 @@ export function AdminHistoryPanel({
                     <td className="px-3 py-2 font-mono font-bold text-[var(--text)]">
                       {item.docId} ({item.versionId})
                     </td>
-                    <td className="px-3 py-2 font-semibold text-[var(--brand-700)]">
+                    <td className="px-3 py-2 font-semibold text-[var(--brand-fg)]">
                       {item.sisi === "PIMPINAN"
                         ? "Pimpinan"
                         : item.sisi === "LPM"

@@ -84,7 +84,7 @@ export function VerifikasiQueueClient({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xs sm:p-5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-900)]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
             <ShieldCheck aria-hidden="true" className="h-5 w-5" />
           </div>
           <div>

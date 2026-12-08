@@ -308,7 +308,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Building2 aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+              <Building2 aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
               <span>{STRINGS_ID.pengaturanPage.prodiManagementHeading}</span>
             </CardTitle>
             <CardDescription>
@@ -698,7 +698,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
       <Card data-testid="backup-recovery-card">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <DatabaseBackup aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+            <DatabaseBackup aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
             <span>{STRINGS_ID.pengaturanPage.backupHeading}</span>
           </CardTitle>
           <CardDescription>{STRINGS_ID.pengaturanPage.backupDescription}</CardDescription>
@@ -722,7 +722,7 @@ export function AdminSystemPanel({ initialProdiList }: AdminSystemPanelProps) {
               data-testid="verify-backup-btn"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-bold text-[var(--text)] hover:border-[var(--brand-700)] disabled:opacity-60"
             >
-              <ShieldCheck aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+              <ShieldCheck aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
               <span>{STRINGS_ID.pengaturanPage.verifyBackupButton}</span>
             </button>
           </div>

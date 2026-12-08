@@ -84,7 +84,7 @@ function LoginFormContent() {
     <Card className="w-full max-w-md shadow-sm" data-testid="login-card">
       <CardHeader className="items-center text-center">
         <BrandMark size="lg" variant="onLight" />
-        <p className="mt-2.5 text-xs font-bold tracking-wide text-[var(--brand-700)]">
+        <p className="mt-2.5 text-xs font-bold tracking-wide text-[var(--brand-fg)]">
           {STRINGS_ID.app.shortName}
         </p>
         <p className="text-[11px] font-medium text-[var(--text-muted)]">
@@ -141,7 +141,7 @@ function LoginFormContent() {
           className="space-y-3"
           data-testid="password-login-form"
         >
-          <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-700)]">
+          <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-fg)]">
             <KeyRound aria-hidden="true" className="h-3.5 w-3.5" />
             <span>{STRINGS_ID.loginPage.passwordSectionHeading}</span>
           </p>

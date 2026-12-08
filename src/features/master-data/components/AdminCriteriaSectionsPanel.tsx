@@ -407,7 +407,7 @@ export function AdminCriteriaSectionsPanel({
     <Card data-testid="manage-criteria-sections-card">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <FolderTree aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+          <FolderTree aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
           <span>{labels.heading}</span>
         </CardTitle>
         <CardDescription>{labels.description}</CardDescription>
@@ -611,7 +611,7 @@ export function AdminCriteriaSectionsPanel({
                             type="button"
                             onClick={() => void handleRestoreCriterion(c)}
                             data-testid={`btn-restore-criterion-${c.kriteriaId}`}
-                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--brand-700)] px-2.5 text-[11px] font-semibold text-[var(--brand-700)]"
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--brand-700)] px-2.5 text-[11px] font-semibold text-[var(--brand-fg)]"
                           >
                             <RotateCcw aria-hidden="true" className="h-3 w-3" />
                             <span>{labels.restoreBtn}</span>
@@ -758,7 +758,7 @@ export function AdminCriteriaSectionsPanel({
                                 type="button"
                                 onClick={() => void handleRestoreSection(s)}
                                 data-testid={`btn-restore-section-${s.subkriteriaId}`}
-                                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--brand-700)] px-2.5 text-[11px] font-semibold text-[var(--brand-700)]"
+                                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--brand-700)] px-2.5 text-[11px] font-semibold text-[var(--brand-fg)]"
                               >
                                 <RotateCcw aria-hidden="true" className="h-3 w-3" />
                                 <span>{labels.restoreBtn}</span>

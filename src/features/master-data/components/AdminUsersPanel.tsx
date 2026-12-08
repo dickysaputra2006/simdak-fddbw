@@ -252,7 +252,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle className="flex items-center gap-2">
-            <Users aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+            <Users aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
             <span>{STRINGS_ID.pengaturanPage.roleMatrixHeading}</span>
           </CardTitle>
           <CardDescription>{labels.description}</CardDescription>
@@ -370,7 +370,7 @@ export function AdminUsersPanel({ initialUsers, prodiList, currentUserId }: Admi
                         {u.username ?? "-"}
                       </td>
                       <td className="px-3 py-2.5 text-[var(--text-muted)]">{u.email}</td>
-                      <td className="px-3 py-2.5 font-semibold text-[var(--brand-700)]">
+                      <td className="px-3 py-2.5 font-semibold text-[var(--brand-fg)]">
                         {STRINGS_ID.roles[u.role]}
                       </td>
                       <td className="px-3 py-2.5 text-[var(--text)]">

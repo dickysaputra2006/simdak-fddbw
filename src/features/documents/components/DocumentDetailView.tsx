@@ -364,7 +364,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
               latestFileType === "PDF"
                 ? "border-[var(--status-revision-dot)] bg-[var(--status-revision-bg)] text-[var(--status-revision-fg)]"
                 : latestFileType
-                  ? "border-[var(--brand-700)] bg-[var(--brand-100)] text-[var(--brand-900)]"
+                  ? "border-[var(--brand-700)] bg-[var(--brand-100)] text-[var(--brand-fg)]"
                   : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"
             }`}
           >
@@ -398,7 +398,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
           className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]/40 p-3.5"
         >
           <p className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-[var(--text)]">
-            <ShieldCheck aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+            <ShieldCheck aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
             <span>{STRINGS_ID.documentDetail.twoSidedHeading}</span>
           </p>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -502,7 +502,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                 onKeyDown={(e) => handleDetailTabKeyDown(e, idx)}
                 className={`relative min-h-11 flex-1 py-2.5 text-center text-xs transition-colors sm:text-sm ${
                   isSelected
-                    ? "font-bold text-[var(--brand-700)]"
+                    ? "font-bold text-[var(--brand-fg)]"
                     : "font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
                 }`}
               >
@@ -538,7 +538,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
                     <dt className="flex items-center gap-2 font-medium text-[var(--text-muted)]">
                       <Icon
                         aria-hidden="true"
-                        className="h-4 w-4 shrink-0 text-[var(--brand-700)]"
+                        className="h-4 w-4 shrink-0 text-[var(--brand-fg)]"
                       />
                       <span>{row.label}</span>
                     </dt>
@@ -614,7 +614,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
               type="button"
               data-testid="btn-upload-version"
               onClick={() => setUploadOpen(true)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-700)] transition-colors hover:bg-[var(--brand-100)]/40 sm:text-sm"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-fg)] transition-colors hover:bg-[var(--brand-100)]/40 sm:text-sm"
             >
               <Upload aria-hidden="true" className="h-4 w-4" />
               <span>

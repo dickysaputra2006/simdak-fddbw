@@ -106,7 +106,7 @@ export function ProdiDashboardClient({
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`relative flex h-full min-h-[76px] w-full flex-col items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-center text-xs leading-tight transition-colors md:inline-flex md:h-auto md:min-h-11 md:w-auto md:flex-row md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:px-3.5 md:py-2.5 md:text-left md:text-sm md:shadow-none ${
                 isSelected
-                  ? "border-[var(--brand-700)] bg-[var(--brand-900)] font-bold text-white shadow-xs md:text-[var(--brand-700)]"
+                  ? "border-[var(--brand-700)] bg-[var(--brand-900)] font-bold text-white shadow-xs md:text-[var(--brand-fg)]"
                   : "border-[var(--border)] bg-[var(--surface-subtle)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
@@ -114,7 +114,7 @@ export function ProdiDashboardClient({
                 aria-hidden={true}
                 className={`h-4 w-4 shrink-0 ${
                   isSelected
-                    ? "text-white md:text-[var(--brand-700)]"
+                    ? "text-white md:text-[var(--brand-fg)]"
                     : "text-[var(--text-muted)]"
                 }`}
               />
@@ -122,7 +122,7 @@ export function ProdiDashboardClient({
               {isSelected ? (
                 <span
                   aria-hidden="true"
-                  className="hidden md:block md:absolute md:inset-x-2 md:bottom-0 md:h-[3px] md:rounded-t-full md:bg-[var(--brand-700)]"
+                  className="hidden md:block md:absolute md:inset-x-2 md:bottom-0 md:h-[3px] md:rounded-t-full md:bg-[var(--brand-fg)]"
                 />
               ) : null}
             </button>
@@ -231,7 +231,7 @@ export function ProdiDashboardClient({
                     <td className="px-3 py-2.5 text-right font-semibold text-[var(--status-unuploaded-fg)]">
                       {formatInteger(item.stats.belum)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-bold text-[var(--brand-700)]">
+                    <td className="px-3 py-2.5 text-right font-bold text-[var(--brand-fg)]">
                       {item.stats.progresUnggah}%
                     </td>
                     <td className="px-3 py-2.5 text-right font-bold text-[var(--accent-600)]">
@@ -259,7 +259,7 @@ export function ProdiDashboardClient({
                   <td className="px-3 py-2.5 text-right text-[var(--status-unuploaded-fg)]">
                     {formatInteger(stats.belum)}
                   </td>
-                  <td className="px-3 py-2.5 text-right text-[var(--brand-700)]">
+                  <td className="px-3 py-2.5 text-right text-[var(--brand-fg)]">
                     {stats.progresUnggah}%
                   </td>
                   <td className="px-3 py-2.5 text-right text-[var(--accent-600)]">
@@ -302,7 +302,7 @@ export function ProdiDashboardClient({
                 >
                   <div className="space-y-0.5">
                     <p className="font-semibold text-[var(--text)]">
-                      <span className="font-extrabold text-[var(--brand-700)]">
+                      <span className="font-extrabold text-[var(--brand-fg)]">
                         {item.entitasId}
                       </span>{" "}
                       &bull; {item.aksi}

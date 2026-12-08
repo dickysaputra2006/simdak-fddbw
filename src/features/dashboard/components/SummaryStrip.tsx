@@ -98,7 +98,7 @@ export function SummaryStrip({ stats, prodiId }: SummaryStripProps) {
       line1: STRINGS_ID.summaryStrip.kebutuhanLine1,
       line2: STRINGS_ID.summaryStrip.kebutuhanLine2,
       icon: Layers,
-      iconBoxClass: "bg-[var(--brand-100)] text-[var(--brand-900)]",
+      iconBoxClass: "bg-[var(--brand-100)] text-[var(--brand-fg)]",
     },
     {
       key: "terunggah",
@@ -107,7 +107,7 @@ export function SummaryStrip({ stats, prodiId }: SummaryStripProps) {
       line1: STRINGS_ID.summaryStrip.terunggahLine1,
       line2: STRINGS_ID.summaryStrip.terunggahLine2,
       icon: CloudUpload,
-      iconBoxClass: "bg-[var(--brand-100)] text-[var(--brand-700)]",
+      iconBoxClass: "bg-[var(--brand-100)] text-[var(--brand-fg)]",
     },
     {
       key: "disetujui",

@@ -197,7 +197,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-700)]">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
                 <CloudUpload aria-hidden="true" className="h-5 w-5" />
               </div>
               <div>
@@ -233,7 +233,7 @@ export function UploadDialog({ open, onOpenChange, doc, onUploaded }: UploadDial
                 {STRINGS_ID.uploadDialog.filePickerLabel}
               </label>
               <div className="flex items-center gap-2 rounded-xl border border-dashed border-[var(--brand-700)]/50 bg-[var(--surface-subtle)]/60 p-3">
-                <FileUp aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--brand-700)]" />
+                <FileUp aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--brand-fg)]" />
                 <input
                   id={fileInputId}
                   name="filePicker"

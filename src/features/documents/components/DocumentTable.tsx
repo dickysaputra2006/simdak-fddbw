@@ -511,7 +511,7 @@ export function DocumentTable({
                   >
                     <th
                       scope="row"
-                      className="px-4 py-3 font-mono text-xs font-bold whitespace-nowrap text-[var(--brand-800)] dark:text-[#6ee7b7]"
+                      className="px-4 py-3 font-mono text-xs font-bold whitespace-nowrap text-[var(--brand-fg)]"
                     >
                       <Link
                         href={`/dokumen/${doc.docId}`}
@@ -523,7 +523,7 @@ export function DocumentTable({
                     <td className="px-4 py-3 font-medium text-[var(--text)]">
                       <Link
                         href={`/dokumen/${doc.docId}`}
-                        className="hover:text-[var(--brand-800)] dark:hover:text-[#6ee7b7]"
+                        className="hover:text-[var(--brand-fg)]"
                       >
                         {doc.namaDokumen}
                       </Link>
@@ -596,7 +596,7 @@ export function DocumentTable({
                             type="button"
                             onClick={() => setUploadTargetDoc(doc)}
                             data-testid={`quick-upload-${doc.docId}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-[var(--brand-800)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-800)] transition-colors hover:bg-[var(--brand-100)] dark:border-[#6ee7b7] dark:text-[#6ee7b7]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--brand-fg)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-fg)] transition-colors hover:bg-[var(--brand-100)]"
                           >
                             <Upload className="h-3 w-3" aria-hidden="true" />
                             <span>{STRINGS_ID.documentTable.actionUploadRevision}</span>

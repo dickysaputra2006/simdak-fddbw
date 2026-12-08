@@ -116,7 +116,7 @@ export function NoteDialog({ open, onOpenChange, doc, onNoteAdded }: NoteDialogP
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-700)]">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
                 <Pencil aria-hidden="true" className="h-4 w-4" />
               </div>
               <div>

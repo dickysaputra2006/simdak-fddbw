@@ -214,11 +214,11 @@ export function VerifyDialog({
             {verificationSide ? (
               <div
                 data-testid="verify-side-banner"
-                className="flex items-center gap-2 rounded-xl border border-[var(--brand-700)]/30 bg-[var(--brand-100)]/40 px-3 py-2 text-xs font-semibold text-[var(--brand-900)]"
+                className="flex items-center gap-2 rounded-xl border border-[var(--brand-700)]/30 bg-[var(--brand-100)]/40 px-3 py-2 text-xs font-semibold text-[var(--brand-fg)]"
               >
                 <ShieldCheck
                   aria-hidden="true"
-                  className="h-4 w-4 shrink-0 text-[var(--brand-700)]"
+                  className="h-4 w-4 shrink-0 text-[var(--brand-fg)]"
                 />
                 <span>
                   {STRINGS_ID.verifyDialog.sideIndicatorPrefix} <strong>{sideLabel}</strong>

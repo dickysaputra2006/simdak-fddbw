@@ -137,7 +137,7 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <CloudCog aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+              <CloudCog aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
               <span>{labels.heading}</span>
             </CardTitle>
             <CardDescription>{labels.description}</CardDescription>
@@ -300,7 +300,7 @@ export function AdminGoogleSettingsPanel({ initialSettings }: AdminGoogleSetting
               data-testid="btn-test-google-connection"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-bold text-[var(--text)] hover:border-[var(--brand-700)] disabled:opacity-60"
             >
-              <PlugZap aria-hidden="true" className="h-4 w-4 text-[var(--brand-700)]" />
+              <PlugZap aria-hidden="true" className="h-4 w-4 text-[var(--brand-fg)]" />
               <span>{testing ? labels.testingButton : labels.testButton}</span>
             </button>
           </div>

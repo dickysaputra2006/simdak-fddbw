@@ -47,7 +47,7 @@ export function MobileDashboardView({
       percentText: null,
       icon: Layers,
       articleClass: "bg-[var(--surface)] hover:border-[var(--brand-700)]",
-      iconBoxClass: "bg-[var(--brand-100)] text-[var(--brand-700)]",
+      iconBoxClass: "bg-[var(--brand-100)] text-[var(--brand-fg)]",
       labelClass: "text-[var(--text-muted)]",
       percentClass: "",
     },

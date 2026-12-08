@@ -87,7 +87,7 @@ export function VersionTimeline({
                     type="button"
                     onClick={() => onPreviewVersion(version.nomorVersi)}
                     data-testid={`version-preview-btn-${version.nomorVersi}`}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--brand-700)]"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--brand-fg)]"
                   >
                     <Eye aria-hidden="true" className="h-3 w-3" />
                     <span>{STRINGS_ID.documentDetail.historyPreviewVersionBtn}</span>
@@ -99,7 +99,7 @@ export function VersionTimeline({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid={`version-download-link-${version.nomorVersi}`}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--brand-700)]"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--brand-fg)]"
                 >
                   <Download aria-hidden="true" className="h-3 w-3" />
                   <span>{STRINGS_ID.documentDetail.historyDownloadVersionBtn}</span>

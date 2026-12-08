@@ -17,12 +17,12 @@ export interface BreadcrumbProps {
  */
 export function Breadcrumb({ items }: BreadcrumbProps) {
   return (
-    <nav aria-label={STRINGS_ID.a11y.breadcrumbNav} className="mb-3">
+    <nav aria-label={STRINGS_ID.a11y.breadcrumbNav} className="mb-3 print:hidden">
       <ol className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <li className="inline-flex items-center gap-1.5">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 font-medium text-[var(--brand-700)] transition-colors hover:underline"
+            className="inline-flex items-center gap-1.5 font-medium text-[var(--brand-fg)] transition-colors hover:underline"
           >
             <House aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>{STRINGS_ID.sidebarMenu.beranda}</span>

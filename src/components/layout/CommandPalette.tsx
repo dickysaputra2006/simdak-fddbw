@@ -346,10 +346,10 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
                           <span className="flex min-w-0 items-center gap-2.5">
                             <FileText
                               aria-hidden="true"
-                              className="h-4 w-4 shrink-0 text-[var(--brand-700)]"
+                              className="h-4 w-4 shrink-0 text-[var(--brand-fg)]"
                             />
                             <span className="min-w-0">
-                              <span className="font-mono font-bold text-[var(--brand-700)]">
+                              <span className="font-mono font-bold text-[var(--brand-fg)]">
                                 {doc.docId}
                               </span>{" "}
                               <span className="font-medium text-[var(--text)]">
@@ -394,7 +394,7 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
                           <span className="flex items-center gap-2.5">
                             <FolderKanban
                               aria-hidden="true"
-                              className="h-4 w-4 shrink-0 text-[var(--brand-700)]"
+                              className="h-4 w-4 shrink-0 text-[var(--brand-fg)]"
                             />
                             <span>
                               {k.kriteriaId} — {k.nama}
@@ -435,7 +435,7 @@ export function CommandPalette({ open, onOpenChange, user, activeProdiId }: Comm
                           <span className="flex items-center gap-2.5">
                             <Icon
                               aria-hidden="true"
-                              className="h-4 w-4 shrink-0 text-[var(--brand-700)]"
+                              className="h-4 w-4 shrink-0 text-[var(--brand-fg)]"
                             />
                             <span>{label}</span>
                           </span>

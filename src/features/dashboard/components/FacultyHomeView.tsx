@@ -59,7 +59,7 @@ export function FacultyHomeView({ userRole, prodiCards, verificationItems }: Fac
       {/* Header Beranda Lintas Fakultas */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xs">
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-900)]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
             <Building2 aria-hidden="true" className="h-5 w-5" />
           </div>
           <div>
@@ -95,7 +95,7 @@ export function FacultyHomeView({ userRole, prodiCards, verificationItems }: Fac
           </h2>
           <Link
             href="/program-studi"
-            className="text-xs font-semibold text-[var(--brand-700)] hover:underline"
+            className="text-xs font-semibold text-[var(--brand-fg)] hover:underline"
           >
             Lihat Ringkasan Semua Prodi
           </Link>
@@ -241,7 +241,7 @@ export function FacultyHomeView({ userRole, prodiCards, verificationItems }: Fac
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-[var(--brand-800)] dark:text-[#6ee7b7]">
+                      <span className="font-mono font-bold text-[var(--brand-fg)]">
                         {doc.docId}
                       </span>
                       <span className="rounded-md bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text)]">
@@ -282,7 +282,7 @@ export function FacultyHomeView({ userRole, prodiCards, verificationItems }: Fac
 
                   <Link
                     href={`/dokumen/${doc.docId}`}
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-bold text-[var(--text)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--brand-800)]"
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-bold text-[var(--text)] transition-colors hover:border-[var(--brand-700)] hover:text-[var(--brand-fg)]"
                   >
                     <span>{isDone ? "Lihat Detail" : "Periksa"}</span>
                     <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />

@@ -38,7 +38,7 @@ export default async function ProgramStudiIndexPage() {
       <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.programStudi }]} />
 
       <div className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xs">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-900)]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-100)] text-[var(--brand-fg)]">
           <Building2 aria-hidden="true" className="h-5 w-5" />
         </div>
         <div>
@@ -51,7 +51,7 @@ export default async function ProgramStudiIndexPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {items.map(({ prodi, stats, canOpen }) => {
           const uploadFraction = `${formatInteger(stats.terunggah)} / ${formatInteger(stats.kebutuhan)}`;
           const approveFraction = `${formatInteger(stats.disetujui)} / ${formatInteger(stats.kebutuhan)}`;
@@ -99,7 +99,7 @@ export default async function ProgramStudiIndexPage() {
                     <p className="text-[11px] text-[var(--text-muted)]">
                       {STRINGS_ID.shellPages.tableColUploaded}
                     </p>
-                    <p className="mt-0.5 text-sm font-bold text-[var(--brand-700)]">
+                    <p className="mt-0.5 text-sm font-bold text-[var(--brand-fg)]">
                       {formatInteger(stats.terunggah)}
                     </p>
                   </div>
