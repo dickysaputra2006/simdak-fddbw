@@ -174,25 +174,27 @@ export function DonutChart({ stats, selectedStatus, onSelectStatus }: DonutChart
       </div>
 
       {/* Tabel alternatif untuk pembaca layar (aksesibilitas) */}
-      <table id={srTableId} className="visually-hidden">
-        <caption>{STRINGS_ID.rekapPage.srTableCaption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{STRINGS_ID.documentTable.colStatus}</th>
-            <th scope="col">{STRINGS_ID.shellPages.tableColRequired}</th>
-            <th scope="col">{STRINGS_ID.shellPages.tableColApprovePct}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {segments.map((seg) => (
-            <tr key={seg.status}>
-              <th scope="row">{seg.label}</th>
-              <td>{seg.count}</td>
-              <td>{seg.percentage}%</td>
+      <div className="visually-hidden">
+        <table id={srTableId}>
+          <caption>{STRINGS_ID.rekapPage.srTableCaption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{STRINGS_ID.documentTable.colStatus}</th>
+              <th scope="col">{STRINGS_ID.shellPages.tableColRequired}</th>
+              <th scope="col">{STRINGS_ID.shellPages.tableColApprovePct}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {segments.map((seg) => (
+              <tr key={seg.status}>
+                <th scope="row">{seg.label}</th>
+                <td>{seg.count}</td>
+                <td>{seg.percentage}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
