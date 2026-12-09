@@ -6,9 +6,12 @@ import {
   listVerificationHistory,
   listVotesForDocuments,
   maskVotesForViewer,
+  MIN_HISTORY_DATE,
+  normalizeHistoryDateRange,
   recordUploadHistory,
   recordVerificationHistory,
 } from "@/features/governance/store";
+import { formatDateOnlyWib } from "@/lib/format";
 import { DEMO_USERS } from "@/lib/domain/demo-users";
 import {
   computeTwoSidedStatus,
@@ -405,5 +408,19 @@ describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, & Riwayat Append-Only", (
     await expect(
       repo.transition("DOC-TI-007", "APPROVE", DEMO_USERS.DEKAN, "", afterWadek.rowVersion),
     ).rejects.toThrow("Sisi Pimpinan");
+  });
+
+  it("normalizeHistoryDateRange membatasi rentang tanggal riwayat antara 2026-01-01 s.d. hari ini dan menolak rentang terbalik", () => {
+    const clamped = normalizeHistoryDateRange("2025-11-01", "2027-05-01", "2026-12-08");
+    expect(clamped).toEqual({
+      ok: true,
+      fromDate: MIN_HISTORY_DATE,
+      toDate: "2026-12-08",
+    });
+
+    const invalid = normalizeHistoryDateRange("2026-12-08", "2026-11-01", "2026-12-08");
+    expect(invalid.ok).toBe(false);
+
+    expect(formatDateOnlyWib("2026-01-01")).toContain("2026");
   });
 });

@@ -146,7 +146,7 @@ Dokumen ini menjadi daftar kerja tunggal untuk setiap perbaikan berikutnya. Selu
 
 ## Batch Tambahan (Fix #11 – #13)
 
-### - [ ] Fix #11 — Rapikan Panel Riwayat Unggahan & Verifikasi di `/pengaturan` *(Ringan)*
+### - [x] Fix #11 — Rapikan Panel Riwayat Unggahan & Verifikasi di `/pengaturan` *(Ringan)*
 - **Masalah:** Judul panel masih memuat tulisan "(Khusus Admin — Hanya Baca)", padahal panel hanya bisa dibuka Super Admin. Filter tanggal belum punya label yang jelas, belum ada batas rentang, dan pesan kosong belum menyebut tanggal yang dipilih.
 - **Target berkas:**
   - `src/lib/strings.id.ts` (`pengaturanPage.historyPanel`)
@@ -160,7 +160,7 @@ Dokumen ini menjadi daftar kerja tunggal untuk setiap perbaikan berikutnya. Selu
 
 ---
 
-### - [ ] Fix #12 — Panel "Kesehatan Sistem & Pemeliharaan" + Peringatan Kedaluwarsa untuk Super Admin *(Sedang)*
+### - [x] Fix #12 — Panel "Kesehatan Sistem & Pemeliharaan" + Peringatan Kedaluwarsa untuk Super Admin *(Sedang)*
 - **Masalah:** Jika refresh token Google OAuth (pemilik Drive/Sheets di `.env.local`) dicabut atau kedaluwarsa (`invalid_grant`), unggahan dan sinkronisasi gagal diam-diam. Super Admin tidak tahu sampai ada laporan dari pengguna.
 - **Target berkas:**
   - `src/lib/google/connection-test.ts` *(klasifikasi galat: `invalid_grant` → "Token Google kedaluwarsa/dicabut")*
@@ -173,21 +173,144 @@ Dokumen ini menjadi daftar kerja tunggal untuk setiap perbaikan berikutnya. Selu
     1. **Koneksi Google Drive & Sheets:** status Terhubung / Gagal, waktu cek terakhir (WIB), dan alasan galat dalam Bahasa Indonesia.
     2. **Token OAuth Pemilik:** "Aktif" atau "Kedaluwarsa/Dicabut — perlu dibuat ulang", beserta langkah singkat pembuatan ulang (`pnpm google:token` → perbarui `.env.local`/pengaturan terenkripsi → `pm2 restart simdak`).
     3. **Basis data MySQL:** status koneksi.
-    4. Tombol **"Cek Ulang Sekarang"**.
+    4. **Pengingat Cadangan Data Berkala (Backup):** catat kapan cadangan JSON 10 tab terakhir diunduh dan tampilkan pengingat lembut bila sudah > 7 hari belum dilakukan pencadangan.
+    5. Tombol **"Cek Ulang Sekarang"**.
   - **Banner merah** di bagian atas aplikasi, hanya untuk `SUPER_ADMIN`, saat cek terakhir gagal karena token tidak valid. Banner bertautan ke kartu Kesehatan Sistem.
   - Cek berjalan saat Super Admin membuka aplikasi (dicache sekitar 10 menit agar tidak membebani kuota Google). Hasil cek tidak boleh memuat token, secret, atau isi dokumen.
   - Catatan: mode *Testing/In Production* di Google Console tidak bisa dibaca lewat API. Panel hanya menampilkan pengingat statis "Pastikan OAuth Consent Screen berstatus In production".
 
 ---
 
-### - [ ] Fix #13 — Pembaruan Otomatis Tanpa Refresh (Dashboard Progres & Halaman Verifikasi) *(Sedang–Berat)*
+### - [x] Fix #13 — Pembaruan Otomatis Tanpa Refresh (Dashboard Progres & Halaman Verifikasi) *(Sedang–Berat)*
 - **Masalah:** Saat ada dokumen baru diunggah atau diverifikasi, pengguna lain harus me-refresh browser untuk melihat angka progres dan antrean terbaru.
 - **Target berkas:**
   - Endpoint ringan baru `src/app/api/documents/changes/route.ts` *(mengembalikan penanda perubahan terakhir, misalnya waktu/ID AuditLog terbaru per Prodi atau global)*
   - Hook klien baru `src/lib/hooks/useLiveRefresh.ts`
   - Dipasang di: Beranda Pimpinan (`FacultyHomeView`), Dashboard Prodi (`ProdiDashboardClient` / halaman `program-studi/[prodiId]`), `/verifikasi` (`VerifikasiQueueClient`), dan `/rekap`
 - **Detail perubahan:**
-  - Klien memeriksa penanda perubahan setiap **±20 detik**, dan langsung saat tab kembali aktif (`visibilitychange`). Pemeriksaan berhenti saat tab tidak terlihat.
-  - Jika penanda berubah, panggil `router.refresh()`. Hanya data server yang dimuat ulang, tanpa reload halaman penuh, jadi posisi filter/paginasi/scroll tetap. Angka tetap dihitung dari `src/lib/stats.ts`.
-  - Indikator kecil *"Diperbarui otomatis • 22.15 WIB"* dan toast singkat *"Ada dokumen baru — tampilan diperbarui."*
-  - Alasan memilih polling ringan, bukan WebSocket/SSE: aplikasi berjalan 1 instance PM2 di belakang Nginx + Cloudflare. Polling tidak butuh konfigurasi Nginx/Cloudflare tambahan dan tidak mengganggu `miku-web`/`premiera`. Endpoint hanya membaca penanda kecil (bukan seluruh dokumen), sehingga hemat kuota Google Sheets.
+  - Tidak ada polling terus-menerus di latar belakang; klien memeriksa penanda perubahan hanya ketika tab browser kembali aktif (`visibilitychange` / `focus` dengan jeda singkat anti-spam).
+  - Jika penanda berubah dibanding saat halaman pertama dibuka, panggil `router.refresh()`. Hanya data server yang dimuat ulang tanpa reload penuh, sehingga filter/paginasi/scroll tetap terjaga dan angka tetap dihitung dari `src/lib/stats.ts`.
+  - Indikator kecil *"Diperbarui • 22.15 WIB"* dan toast singkat *"Ada perubahan dokumen — tampilan diperbarui."*
+  - Sangat hemat kuota Google Sheets dan nol beban tambahan ke Nginx/Cloudflare/VPS karena hanya memeriksa penanda ringan saat tab dibuka kembali.
+
+
+---
+
+## Batch Tambahan Lanjutan (Fix #14 – #24, Terurut Ringan → Berat)
+
+### - [x] Fix #14 — Ubah Label Tab "Catatan LPM" Menjadi "Catatan" *(Ringan)*
+- **Masalah:** Pada halaman Detail Dokumen (`DocumentDetailView.tsx`), tab ketiga masih tertulis `"Catatan LPM"` padahal isinya mencakup catatan Pra-Verifikasi Wadek, Verifikasi Pimpinan/LPM, dan Balasan Revisi Dosen.
+- **Target berkas:**
+  - `src/lib/strings.id.ts` (`documentDetail.tabNotes`)
+- **Detail perubahan:** Ubah `tabNotes` dari `"Catatan LPM"` menjadi `"Catatan"`.
+
+---
+
+### - [x] Fix #15 — Rapikan Judul Atas & Breadcrumb Beranda Pimpinan/LPM/Super Admin *(Ringan)*
+- **Masalah:** Di halaman Beranda (`/`) untuk peran `SUPER_ADMIN`, `DEKAN`, `WADEK`, dan `LPM`, bagian atas menampilkan breadcrumb `"Beranda / Program Studi"` lalu diikuti sub-judul `"Program Studi"`, sehingga terkesan ada dua label `"Program Studi"` bertumpuk sebelum masuk ke menu Program Studi.
+- **Target berkas:**
+  - `src/app/(app)/page.tsx`
+  - `src/features/dashboard/components/FacultyHomeView.tsx`
+- **Detail perubahan:**
+  - Pada route `/` (`FacultyHomeView`), breadcrumb atas hanya menampilkan **`Beranda`** (menghilangkan item `"Program Studi"` di breadcrumb Beranda). Label `"Program Studi"` tetap muncul normal saat pengguna membuka `/program-studi` atau `/program-studi/[prodiId]`.
+
+---
+
+### - [x] Fix #16 — Sejajarkan Badge Status Sisi Verifikasi di PC & Hapus Pengulangan Status *(Ringan)*
+- **Masalah:** Pada kartu dua sisi (`Sisi Pimpinan` & `Sisi LPM`) di `DocumentDetailView.tsx`, badge status (`Menunggu Keputusan` / `Setuju` / `Tolak`) perlu disejajarkan rapi di sebelah kanan judul sisi pada tampilan PC/desktop, serta baris keterangan di bawahnya tidak perlu mengulang tulisan `"Menunggu Keputusan"` atau status yang sudah tertera pada badge — cukup tampilkan waktu WIB (dan nama penilai khusus `SUPER_ADMIN`) + catatan bila ada.
+- **Target berkas:**
+  - `src/features/documents/components/DocumentDetailView.tsx`
+- **Detail perubahan:**
+  - Pertahankan layout baris atas kartu sisi tetap `flex items-center justify-between gap-2` agar di PC sejajar satu baris dengan judul sisi (`Sisi Pimpinan (Dekan / Wakil Dekan)` | badge status).
+  - Hapus pengulangan teks status pada baris bawah kartu (`badgeLabel` / `voteWaitingBadge`): saat belum ada keputusan, baris bawah dikosongkan/dihilangkan (cukup badge `Menunggu Keputusan` di kanan atas); saat sudah ada keputusan, baris bawah hanya menampilkan waktu WIB (`formatDateTimeWib`) untuk non-`SUPER_ADMIN` atau `{userNama} • {waktu WIB}` untuk `SUPER_ADMIN`.
+
+---
+
+### - [x] Fix #17 — Perbaiki Dashboard Program Studi Ilmu Komunikasi (`PRODI-5`) yang Kosong *(Ringan)*
+- **Masalah:** Di Pengaturan Admin (yang membaca MySQL `listMasterProdi()`), **Ilmu Komunikasi (`PRODI-5`)** sudah berstatus Aktif, tetapi ketika dashboard `/program-studi/PRODI-5` dibuka, daftar kriteria K1–K9 kosong (`[]`). Penyebabnya: `GoogleDocumentRepository.listCriteria()`, `listCriteriaStats()`, dan `createDocument()` masih memeriksa `snap.prodiList` dari tab `Prodi` Google Sheets (yang pada seed awal masih `aktif: FALSE`), bukan memeriksa `await this.listProdi()` yang sudah sinkron dengan MySQL.
+- **Target berkas:**
+  - `src/lib/repository/google-repository.ts` (`listCriteria`, `listCriteriaStats`, `createDocument`, serta sinkronisasi `listSubcriteria` / `listMasterCriteria`)
+- **Detail perubahan:**
+  - Gunakan `await this.listProdi()` (dan daftar kriteria aktif yang sinkron dengan MySQL bila dikonfigurasi) pada `listCriteria()`, `listCriteriaStats()`, dan `createDocument()`, sehingga semua 5 Prodi aktif — termasuk **Ilmu Komunikasi (`PRODI-5`)** — langsung menampilkan seluruh kartu kriteria K1–K9 dan progresnya di dashboard.
+
+---
+
+### - [x] Fix #18 — Perlebar Tombol "Tambah Catatan" di Detail Dokumen Versi PC *(Ringan)*
+- **Masalah:** Pada layar PC/laptop, tombol **Tambah Catatan** (`btn-add-note`) di halaman Detail Dokumen (`DocumentDetailView.tsx`) berada dalam kontainer `max-w-3xl` yang sempit/memanjang ke bawah dibandingkan proporsi blok detail dokumen di layar lebar.
+- **Target berkas:**
+  - `src/features/documents/components/DocumentDetailView.tsx`
+- **Detail perubahan:**
+  - Perlebar pembungkus halaman/kartu detail di desktop (`max-w-3xl lg:max-w-5xl` atau mengikuti skala layout utama) dan atur tata letak tombol aksi (`detail-action-buttons`) di PC agar tombol **Tambah Catatan** sejajar menyamping selebar blok/grid kartu detail secara proporsional (di HP/Android tetap penuh/rapi menumpuk vertikal).
+
+---
+
+### - [x] Fix #19 — Rapikan Modal Profil & Notifikasi Sesuai Peran (Hapus Teks Demo) *(Ringan–Sedang)*
+- **Masalah:** Saat mengklik profil di pojok kiri bawah (`RoleSwitcher.tsx`), teks *"Pilih Peran Prototipe (Mode Demo)"* masih muncul di modal profil pada produksi, dan bagian notifikasi tetap tampil kosong pada peran yang tidak menerima notifikasi dokumen (seperti `SUPER_ADMIN`).
+- **Target berkas:**
+  - `src/features/auth/components/RoleSwitcher.tsx`
+  - `src/lib/strings.id.ts`
+- **Detail perubahan:**
+  - Saat `demoMode === false` (produksi), judul dan deskripsi modal diubah menjadi **"Profil & Sesi Pengguna"** (tanpa kata "Prototipe" / "Mode Demo"), menampilkan nama, email, dan peran aktif secara bersih.
+  - Bagian **Notifikasi Terbaru** hanya ditampilkan untuk peran yang menerima notifikasi dokumen (`OPERATOR_PRODI`, `DEKAN`, `WADEK`, `LPM`), serta memastikan `WADEK` ikut menerima/melihat notifikasi antrean verifikasi sisi Pimpinan; untuk `SUPER_ADMIN`, modal langsung ringkas menampilkan informasi profil + tombol **Keluar dari Sesi (Logout)**.
+
+---
+
+### - [x] Fix #20 — Sembunyikan Nilai Integrasi Google di `/pengaturan` dengan Toggle Ikon Mata *(Ringan–Sedang)*
+- **Masalah:** Di halaman Pengaturan Super Admin (`/pengaturan`), panel **Integrasi Google** menampilkan langsung seluruh ID Spreadsheet, Folder Drive, Client ID, dan alamat email pada layar secara terbuka.
+- **Target berkas:**
+  - `src/features/settings/components/AdminGoogleSettingsPanel.tsx`
+  - `src/lib/strings.id.ts`
+- **Detail perubahan:**
+  - Nilai integrasi Google (Spreadsheet ID, Drive Folder ID, OAuth Client ID, Service Account Email, dsb.) secara default **disembunyikan (`masked` / tipe password atau blok tertutup)** agar aman dari penglihatan orang sekitar.
+  - Tambahkan tombol ikon **Mata (Show / Hide)** per baris atau pada panel untuk membuka/menyembunyikan nilai secara sementara saat dibutuhkan pemeliharaan.
+
+---
+
+### - [x] Fix #21 — Kartu Pilihan 5 Program Studi Khusus Super Admin di Halaman `/dokumen` *(Sedang)*
+- **Masalah:** Saat membuka menu **Daftar Dokumen** (`/dokumen`) sebagai `SUPER_ADMIN`, belum tersedia pilihan kartu 5 Program Studi di bagian atas untuk langsung melompat ke daftar dokumen masing-masing Prodi (harus lewat URL atau menu Program Studi dulu).
+- **Target berkas:**
+  - `src/app/(app)/dokumen/page.tsx`
+  - Komponen kartu navigasi Prodi (reuse pola kartu dari `/program-studi`)
+- **Detail perubahan:**
+  - Khusus untuk peran `SUPER_ADMIN`, tampilkan **5 Kartu Program Studi** di atas tabel dokumen pada `/dokumen`: mengklik kartu Prodi langsung mengarahkan ke `/dokumen?prodiId=<PRODI_ID>` (menampilkan ringkasan jumlah dokumen/progres dan menyorot Prodi yang sedang dipilih).
+
+---
+
+### - [x] Fix #22 — Optimasi Kecepatan & Responsivitas Klik Web (Cache Google API + Route Loading UI) *(Sedang)*
+- **Masalah:** Web terkadang terasa jeda/lambat saat menu diklik. Berdasarkan kode, hal ini bukan terutama disebabkan oleh VPS (2 vCPU, 4 GB RAM + Next.js produksi memadai), melainkan karena `GoogleDocumentRepository` menetapkan `cacheTtlMs = 5_000` (5 detik) — sehingga setiap jeda > 5 detik antar klik memicu pembacaan ulang penuh ke 10 tab Google Sheets lewat jaringan internet — ditambah belum adanya file `loading.tsx` sehingga klik tautan App Router tampak diam menunggu server merender.
+- **Target berkas:**
+  - `src/lib/repository/google-repository.ts` (`cacheTtlMs` & optimasi kueri)
+  - `src/app/(app)/loading.tsx` (komponen kerangka loading App Router)
+- **Detail perubahan:**
+  - Naikkan TTL cache baca `GoogleDocumentRepository` dari `5_000 ms` menjadi `45_000 ms` (45 detik) — tetap aman karena setiap mutasi (`createDocument`, `createVersion`, `transition`, `addNote`, admin edit/hapus) langsung memanggil `invalidateCache()`.
+  - Tambahkan `src/app/(app)/loading.tsx` dengan skeleton halus agar klik menu langsung memberi respons visual seketika tanpa layar membeku.
+
+---
+
+### - [x] Fix #23 — Perbaikan Total Fitur "Cetak / Simpan PDF" di `/rekap` *(Sedang–Berat)*
+- **Masalah:** Saat menekan **Cetak / Simpan PDF** (`window.print()`) di `/rekap`, hasil PDF mencetak seluruh kerangka aplikasi (sidebar/navbar, sapaan *Om Swastyastu*, tombol tema, search bar, breadcrumb, tombol kembali, tombol ekspor Excel/PDF, navigasi bawah), terpengaruh mode gelap, dan header sticky kadang menimpa konten.
+- **Target berkas:**
+  - `src/features/reporting/components/RekapClient.tsx` *(komponen/blok cetak khusus & kelas `print:*`)*
+  - `src/styles/tokens.css` *(aturan `@page { size: A4 portrait; margin: 0; }` dan `@media print` dengan `print-color-adjust: exact`)*
+  - `src/components/layout/AppShell.tsx` / `Topbar.tsx` / `Sidebar.tsx` / `BottomNav.tsx` *(pastikan elemen navigasi menggunakan kelas `print:hidden`)*
+- **Detail perubahan:**
+  - **Yang tercetak di PDF hanya:**
+    1. Kop resmi: **"Sistem Dokumen Akreditasi — Fakultas Dharma Duta dan Brahma Widya"**, nama Program Studi terpilih, dan tanggal cetak WIB.
+    2. Bagian **Rekapitulasi**: judul *"Rekapitulasi"*, nama Prodi terpilih, Diagram Donat + ringkasan jumlah & persentase (*Disetujui, Menunggu, Revisi, Belum*), serta *Progres Akreditasi* & *Progres Unggah Bukti*.
+    3. Bagian **Ringkasan Capaian per Kriteria**: judul, keterangan, dan tabel lengkap **K1 s.d. K9** semua kolom + baris **Total**.
+  - **Yang disembunyikan (`print:hidden`) saat cetak:** header/navbar/sidebar, sapaan, toggle tema, search bar, breadcrumb, tombol kembali, ikon filter, select dropdown (ganti dengan teks nama Prodi), tombol Ekspor Excel/PDF, dan bottom navigation.
+  - **Format & Tampilan Cetak:** `@page { size: A4 portrait; margin: 0; }` + padding konten dokumen, tata letak selalu memakai mode **desktop/dokumen 1 halaman** (bukan layout HP), paksa variabel warna tema **Terang** dengan `print-color-adjust: exact`, serta `break-inside: avoid` pada baris tabel dan kartu grafik agar tidak terpotong antar halaman.
+  - Tampilan layar normal dan fitur ekspor Excel `.xlsx` tidak berubah.
+
+---
+
+### - [x] Fix #24 — Perbaiki Susunan & Ukuran Kartu Grid Kriteria (3×3) dan Kartu 5 Prodi di Laptop/Layar Lebar *(Ringan)*
+- **Masalah:** Penambahan `2xl:grid-cols-4` pada grid Kriteria dan grid 5 Prodi membuat layar laptop/resolusi ≥ 1536px menampilkan 4 kolom per baris — akibatnya `K9` (dan Prodi ke-5) sendirian di baris paling bawah dan lebar kartu menyempit sehingga judul kriteria yang panjang turun baris tidak seragam antar kartu dalam satu baris.
+- **Target berkas:**
+  - `src/features/dashboard/components/CriteriaGrid.tsx`
+  - `src/features/dashboard/components/CriteriaCard.tsx`
+  - `src/app/(app)/program-studi/page.tsx`
+  - `src/features/dashboard/components/FacultyHomeView.tsx`
+- **Detail perubahan:**
+  - Kembalikan grid Kriteria K1–K9 ke **3 kolom simetris** (`grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3`, membentuk 3×3 pas tanpa kartu tersisa sendirian di baris bawah) serta seragamkan posisi judul dan tinggi minimum antar kartu.
+  - Kembalikan grid 5 Prodi ke `grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3` agar proporsional di laptop maupun monitor besar tanpa menyisakan 1 kartu sempit di baris keempat.

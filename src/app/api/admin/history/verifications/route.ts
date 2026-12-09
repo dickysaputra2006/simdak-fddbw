@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/authz/api-guard";
-import { listVerificationHistory } from "@/features/governance/store";
+import { listVerificationHistory, normalizeHistoryDateRange } from "@/features/governance/store";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
 
 /**
@@ -20,12 +20,16 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawLimit = searchParams.get("limit");
   const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+  const dateRange = normalizeHistoryDateRange(searchParams.get("from"), searchParams.get("to"));
+  if (!dateRange.ok) {
+    return NextResponse.json({ error: dateRange.error }, { status: 400 });
+  }
 
   const items = await listVerificationHistory({
     prodiId: searchParams.get("prodiId") ?? undefined,
     userQuery: searchParams.get("user") ?? undefined,
-    fromDate: searchParams.get("from") ?? undefined,
-    toDate: searchParams.get("to") ?? undefined,
+    fromDate: dateRange.fromDate,
+    toDate: dateRange.toDate,
     limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
   });
 

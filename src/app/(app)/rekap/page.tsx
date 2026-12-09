@@ -5,6 +5,7 @@ import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { ForbiddenState } from "@/components/ui/StateViews";
 import { authorize } from "@/lib/authz/authorize";
 import { getServerCurrentUser, isAuthenticatedUser } from "@/features/auth/session";
+import { formatDateTimeWib } from "@/lib/format";
 import { getDocumentRepository } from "@/lib/repository";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -51,9 +52,10 @@ export default async function RekapPage({ searchParams }: RekapPageProps) {
   const activeProdi =
     prodiList.find((p) => p.prodiId.toUpperCase() === prodiId.toUpperCase()) ?? prodiList[0]!;
   const visibleProdiList = isProdiScoped ? [activeProdi] : prodiList;
+  const printedAtWib = formatDateTimeWib(new Date());
 
   return (
-    <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4">
+    <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] flex-col gap-4 print:block print:max-w-none print:m-0 print:p-0">
       <Breadcrumb items={[{ label: STRINGS_ID.sidebarMenu.rekap }]} />
       <RekapClient
         prodiList={visibleProdiList}
@@ -62,6 +64,7 @@ export default async function RekapPage({ searchParams }: RekapPageProps) {
         criteriaStats={criteriaStats}
         canSelectProdi={!isProdiScoped}
         canExportAll={!isProdiScoped}
+        printedAtWib={printedAtWib}
       />
     </div>
   );

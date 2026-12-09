@@ -4,6 +4,7 @@ import {
   createRepositoryBackupSnapshot,
   verifyBackupSnapshotIntegrity,
 } from "@/features/settings/backup";
+import { recordBackupDownloaded } from "@/features/settings/system-health";
 import { getDocumentRepository } from "@/lib/repository";
 import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
   const isDownload = searchParams.get("download") === "1";
 
   if (isDownload) {
+    recordBackupDownloaded();
     return new NextResponse(JSON.stringify(snapshot, null, 2), {
       status: 200,
       headers: {
