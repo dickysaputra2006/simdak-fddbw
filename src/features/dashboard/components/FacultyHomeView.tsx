@@ -103,12 +103,12 @@ export function FacultyHomeView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <LiveRefreshBadge state={liveRefresh} />
           <Link
             href="/verifikasi"
             data-testid="faculty-home-verifikasi-link"
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-900)] px-4 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[var(--brand-800)]"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-900)] px-4 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[var(--brand-800)] sm:w-auto"
           >
             <ShieldCheck aria-hidden="true" className="h-4 w-4" />
             <span>Buka Halaman {STRINGS_ID.verifikasiPage.heading}</span>
