@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { PageZoomGuard } from "@/components/layout/PageZoomGuard";
 import { STRINGS_ID } from "@/lib/strings.id";
 import "@/styles/tokens.css";
 
@@ -16,6 +17,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: "light dark",
+  width: "device-width",
+  initialScale: 1,
+  minimumScale: 1,
+  maximumScale: 1,
+  userScalable: false,
 };
 
 const FOUC_THEME_SCRIPT = `
@@ -37,11 +43,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" suppressHydrationWarning className={plusJakartaSans.variable}>
+    <html
+      lang="id"
+      suppressHydrationWarning
+      className={`${plusJakartaSans.variable} touch-pan-x touch-pan-y`}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: FOUC_THEME_SCRIPT }} />
       </head>
-      <body className="min-h-dvh antialiased">{children}</body>
+      <body className="min-h-dvh touch-pan-x touch-pan-y antialiased">
+        <PageZoomGuard />
+        {children}
+      </body>
     </html>
   );
 }
