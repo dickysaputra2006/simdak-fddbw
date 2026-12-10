@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { FacultyHomeView } from "@/features/dashboard/components/FacultyHomeView";
 import { HeroProdi } from "@/features/dashboard/components/HeroProdi";
 import { MobileDashboardView } from "@/features/dashboard/components/MobileDashboardView";
@@ -7,7 +7,7 @@ import { ProdiDashboardClient } from "@/features/dashboard/components/ProdiDashb
 import { SummaryStrip } from "@/features/dashboard/components/SummaryStrip";
 import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { ForbiddenState } from "@/components/ui/StateViews";
-import { authorize } from "@/lib/authz/authorize";
+import { authorize, isAuthenticatedUser } from "@/lib/authz/authorize";
 import { getServerCurrentUser } from "@/features/auth/session";
 import { listVotesForDocuments, maskVotesForViewer } from "@/features/governance/store";
 import { getDocumentRepository } from "@/lib/repository";
@@ -24,6 +24,10 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const user = await getServerCurrentUser();
+  if (!isAuthenticatedUser(user)) {
+    redirect("/program-studi");
+  }
+
   const repository = getDocumentRepository();
   const prodiList = await repository.listProdi();
 

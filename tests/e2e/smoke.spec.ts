@@ -834,12 +834,23 @@ test.describe("Fase 2 — Beranda Publik (Read-Only), Login Password, dan RBAC S
     });
     await context.clearCookies();
 
-    // 1. Beranda Publik hanya lihat + tombol Masuk + bebas tombol mutasi
-    await page.goto("/");
+    // 1. Beranda publik membuka daftar Program Studi sebelum pengunjung memilih dasbor.
     const headerLoginBtn = page.getByTestId(
       isMobile ? "header-login-btn-mobile" : "header-login-btn",
     );
-    await expect(headerLoginBtn).toBeVisible();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/program-studi$/);
+      await expect(page.getByTestId("program-studi-index-page")).toBeVisible();
+      await expect(headerLoginBtn).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await page.getByTestId("open-prodi-PRODI-1").click();
+      await expect(page).toHaveURL(/\/program-studi\/PRODI-1$/);
+      await expect(page).toHaveTitle(/Filsafat/);
+    }
     await expect(page.getByTestId("btn-open-create-doc")).toHaveCount(0);
     await expect(page.getByTestId("btn-upload-version")).toHaveCount(0);
     await expect(page.getByTestId("btn-approve-doc")).toHaveCount(0);
