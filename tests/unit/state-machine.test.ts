@@ -43,19 +43,13 @@ describe("State Machine Status & Validasi Unggahan (DATA_MODEL.md)", () => {
       nextStatus: "PERLU_REVISI",
     });
 
-    // DISETUJUI -> Cabut persetujuan tanpa catatan ditolak, dengan catatan sah
-    expect(validateStatusTransition("DISETUJUI", "REVOKE_APPROVAL", "DEKAN", "").valid).toBe(false);
-    expect(
-      validateStatusTransition(
-        "DISETUJUI",
-        "REVOKE_APPROVAL",
-        "DEKAN",
-        "Perlu pembaruan lampiran SK.",
-      ),
-    ).toEqual({
-      valid: true,
-      nextStatus: "PERLU_REVISI",
-    });
+    for (const role of ["DEKAN", "WADEK", "LPM"] as const) {
+      for (const action of ["APPROVE", "REQUEST_REVISION", "REVOKE_APPROVAL"] as const) {
+        expect(validateStatusTransition("DISETUJUI", action, role, "Periksa lampiran.").valid).toBe(
+          false,
+        );
+      }
+    }
 
     // Verifikator yang sah (Dekan, Wadek, LPM) diizinkan; Operator Prodi & Super Admin ditolak
     expect(validateStatusTransition("MENUNGGU_VERIFIKASI", "APPROVE", "WADEK").valid).toBe(true);

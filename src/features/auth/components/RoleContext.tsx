@@ -1,11 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
-import { ApiClientError, apiFetchJson } from "@/lib/api-client";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { apiFetchJson } from "@/lib/api-client";
 import { isAuthenticatedUser } from "@/lib/authz/authorize";
 import { DEFAULT_DEMO_USER, DEMO_USERS } from "@/lib/domain/demo-users";
 import type { NotificationItem, Role, UserProfile } from "@/lib/domain/types";
+
+const NOTIFICATION_REFRESH_INTERVAL_MS = 30_000;
 
 export interface RoleContextValue {
   user: UserProfile;
@@ -52,35 +62,53 @@ export function RoleProvider({
     null,
   );
   const [switching, setSwitching] = useState(false);
+  const notificationRequest = useRef(0);
+  const markingNotificationsRead = useRef(false);
 
   const user = overrideUser ?? initialUser;
   const notifications = overrideNotifications ?? initialNotifications;
 
   const refreshNotifications = useCallback(async () => {
-    if (!isAuthenticatedUser(user)) {
+    if (!isAuthenticatedUser(user) || switching || markingNotificationsRead.current) {
       return;
     }
+    const request = ++notificationRequest.current;
     try {
       const data = await apiFetchJson<{ notifications?: NotificationItem[] }>(
         "/api/notifications",
-        { cache: "no-store" },
+        { cache: "no-store", redirectOn401: false },
       );
-      if (Array.isArray(data.notifications)) {
+      if (request === notificationRequest.current && Array.isArray(data.notifications)) {
         setOverrideNotifications(data.notifications);
       }
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        return;
-      }
-      // Abaikan kegagalan jaringan sementara
+    } catch {
+      // Pemeriksaan latar tidak mengganggu navigasi saat sesi berakhir.
     }
-  }, [user]);
+  }, [switching, user]);
+
+  useEffect(() => {
+    if (!isAuthenticatedUser(user) || (user.role === "SUPER_ADMIN" && !demoMode)) {
+      return;
+    }
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refreshNotifications();
+      }
+    };
+    const timer = window.setInterval(refreshVisible, NOTIFICATION_REFRESH_INTERVAL_MS);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
+  }, [demoMode, refreshNotifications, user]);
 
   const switchRole = useCallback(
     async (role: Role) => {
       if (!demoMode) {
         return;
       }
+      notificationRequest.current += 1;
       setSwitching(true);
       try {
         const res = await fetch("/api/demo-role", {
@@ -107,21 +135,25 @@ export function RoleProvider({
   );
 
   const markAllNotificationsRead = useCallback(async () => {
-    if (!isAuthenticatedUser(user)) {
+    if (!isAuthenticatedUser(user) || switching || markingNotificationsRead.current) {
       return;
     }
+    const request = ++notificationRequest.current;
+    markingNotificationsRead.current = true;
     try {
       const data = await apiFetchJson<{ notifications?: NotificationItem[] }>(
         "/api/notifications",
         { method: "POST" },
       );
-      if (Array.isArray(data.notifications)) {
+      if (request === notificationRequest.current && Array.isArray(data.notifications)) {
         setOverrideNotifications(data.notifications);
       }
     } catch {
       // Abaikan kegagalan jaringan sementara
+    } finally {
+      markingNotificationsRead.current = false;
     }
-  }, [user]);
+  }, [switching, user]);
 
   const unreadCount = notifications.filter((item) => !item.dibaca).length;
 
@@ -136,7 +168,10 @@ export function RoleProvider({
         switchRole,
         refreshNotifications,
         markAllNotificationsRead,
-        openRoleSwitcher: onOpenRoleSwitcher,
+        openRoleSwitcher: () => {
+          onOpenRoleSwitcher();
+          void refreshNotifications();
+        },
       }}
     >
       {children}

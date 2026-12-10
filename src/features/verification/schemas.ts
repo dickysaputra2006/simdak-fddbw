@@ -11,5 +11,8 @@ export const transitionDocumentSchema = z.object({
 
 export const resetVerificationSchema = z.object({
   side: z.enum(VERIFICATION_SIDES).optional(),
-  reason: z.string().optional(),
+  reason: z
+    .string({ error: "Alasan pengaturan ulang verifikasi wajib diisi." })
+    .trim()
+    .min(1, "Alasan pengaturan ulang verifikasi wajib diisi."),
 });

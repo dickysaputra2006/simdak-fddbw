@@ -9,7 +9,7 @@ Aplikasi web resmi untuk pengelolaan, pemantauan progres, pratinjau aman, dan ve
 ## Prasyarat Sistem
 
 Pastikan perangkat Anda sudah terpasang:
-- **Node.js** versi `20.x` atau `22.x` LTS (`node -v`)
+- **Node.js** versi `22.13+` (22 LTS) atau `24.x` LTS (`node -v`)
 - **pnpm** sebagai *package manager* (rekomendasi, `pnpm -v`)
   - Aktifkan lewat Corepack bawaan Node.js:
     ```bash

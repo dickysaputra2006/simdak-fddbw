@@ -8,7 +8,6 @@ import { getDocumentRepository } from "@/lib/repository";
 import { ensureRuntimeSettingsLoaded } from "@/features/settings/settings-store";
 import { getSystemHealth } from "@/features/settings/system-health";
 import { DEFAULT_ACTIVE_PRODI_ID } from "@/features/master-data/prodi-catalog";
-import { DEMO_USERS } from "@/lib/domain/demo-users";
 import type { NotificationItem } from "@/lib/domain/types";
 
 export default async function AppGroupLayout({
@@ -23,19 +22,7 @@ export default async function AppGroupLayout({
   let notifications: NotificationItem[] = [];
   if (isAuthenticatedUser(user)) {
     try {
-      const ownNotifs = await repo.listNotifications(user.userId);
-      if (user.role === "WADEK" && user.userId !== DEMO_USERS.DEKAN.userId) {
-        const pimpinanNotifs = await repo.listNotifications(DEMO_USERS.DEKAN.userId);
-        const merged = new Map<string, NotificationItem>();
-        for (const item of [...ownNotifs, ...pimpinanNotifs]) {
-          merged.set(item.notifId, item);
-        }
-        notifications = Array.from(merged.values()).sort((a, b) =>
-          b.dibuatPada.localeCompare(a.dibuatPada),
-        );
-      } else {
-        notifications = ownNotifs;
-      }
+      notifications = await repo.listNotifications(user.userId);
     } catch {
       notifications = [];
     }

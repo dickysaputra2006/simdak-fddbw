@@ -1002,6 +1002,29 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
     await page.getByTestId("verify-submit-button").click();
     await expect(page.getByTestId("document-detail-view")).toContainText("Disetujui");
 
+    const documentApi = "/api/documents/DOC-TI-007";
+    for (const role of ["LPM", "DEKAN", "WADEK"]) {
+      await page.request.post("/api/demo-role", { data: { role } });
+      await page.goto("/dokumen/DOC-TI-007");
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.evaluate((theme) => {
+          document.documentElement.dataset.theme = theme;
+        }, colorScheme);
+        await expect(page.getByTestId("vote-card-PIMPINAN")).toContainText("Setuju");
+        await expect(page.getByTestId("vote-card-LPM")).toContainText("Setuju");
+        await expect(page.getByTestId("btn-revoke-approval")).toHaveCount(0);
+        await expect(page.getByTestId("btn-request-revision")).toHaveCount(0);
+      }
+      const revoke = await page.request.post(`${documentApi}/transition`, {
+        data: { action: "REVOKE_APPROVAL", note: "Periksa kembali lampiran." },
+      });
+      expect(revoke.status()).toBe(400);
+      const reset = await page.request.delete(`${documentApi}/verification`, {
+        data: { reason: "Periksa kembali lampiran." },
+      });
+      expect(reset.status()).toBe(403);
+    }
+
     // 6. Operator tidak boleh mengakses API riwayat admin (403)
     await page.getByTestId(roleTriggerTestId).click();
     await page.getByTestId("role-option-OPERATOR_PRODI").click();
@@ -1015,8 +1038,16 @@ test.describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, dan Riwayat Append-O
 
     await page.getByTestId("btn-admin-reset-verification").click();
     await expect(page.getByTestId("admin-confirm-dialog")).toBeVisible();
+    const noReason = await page.request.delete(`${documentApi}/verification`, {
+      data: { side: "LPM", reason: "   " },
+    });
+    expect(noReason.status()).toBe(400);
+    await page.getByLabel("Sisi Verifikasi").selectOption("LPM");
+    await page.getByTestId("admin-confirm-reason").fill("Periksa kembali lampiran pengesahan.");
     await page.getByTestId("admin-confirm-submit").click();
     await expect(page.getByTestId("document-detail-view")).toContainText("Menunggu Verifikasi");
+    await expect(page.getByTestId("vote-card-PIMPINAN")).toContainText("Setuju");
+    await expect(page.getByTestId("vote-card-LPM")).toContainText("Menunggu Keputusan");
 
     await page.getByTestId("btn-admin-delete-file").click();
     await expect(page.getByTestId("admin-confirm-dialog")).toBeVisible();

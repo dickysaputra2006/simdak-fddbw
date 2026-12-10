@@ -14,6 +14,7 @@
 | 3D | `three`, `@react-three/fiber` | MIT |
 | Grafik | Recharts (donut) | MIT |
 | Ekspor Excel | `exceljs` (`.xlsx` terformat) | MIT |
+| Pratinjau PDF seluler | `pdfjs-dist` (PDF.js, dimuat saat dialog PDF dibuka dan berjalan di peramban, paket meminta Node.js 22.13+ atau 24+) | Apache 2.0 |
 | Auth | Auth.js (NextAuth) dengan provider Google & akun MySQL (`bcryptjs`) | ISC / MIT |
 | Database | `mysql2` (MySQL / MariaDB XAMPP & VPS) | MIT |
 | Google API | `googleapis` (Drive v3, Sheets v4) | Apache 2.0 |

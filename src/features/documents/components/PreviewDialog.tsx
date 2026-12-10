@@ -1,10 +1,25 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Download, ExternalLink, Eye, FileText, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
 import { NativeDialog } from "@/components/ui/NativeDialog";
 import { SkeletonBlock } from "@/components/ui/StateViews";
 import { STRINGS_ID } from "@/lib/strings.id";
+import { isCapacitorNativeShell } from "@/lib/three-support";
+
+const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
+const MobilePdfPreview = dynamic(
+  () => import("./MobilePdfPreview").then((module) => module.MobilePdfPreview),
+  {
+    ssr: false,
+    loading: ({ error }) => (
+      <p role={error ? "alert" : "status"} className="text-xs text-[var(--text-muted)]">
+        {error ? STRINGS_ID.previewDialog.pdfLoadError : STRINGS_ID.previewDialog.pdfLoading}
+      </p>
+    ),
+  },
+);
 
 export interface PreviewDialogProps {
   open: boolean;
@@ -31,27 +46,28 @@ interface PreviewPayload {
   downloadUrl?: string;
 }
 
-function subscribeAndroidDetection(): () => void {
-  return () => {};
+function subscribeMobileDetection(onChange: () => void): () => void {
+  const media = window.matchMedia(MOBILE_MEDIA_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
 }
 
-function getAndroidOrNativeSnapshot(): boolean {
-  if (typeof window === "undefined" || typeof navigator === "undefined") {
-    return false;
-  }
-  const win = window as Window & {
-    Capacitor?: { isNativePlatform?: () => boolean };
-  };
-  return /Android/i.test(navigator.userAgent) || Boolean(win.Capacitor?.isNativePlatform?.());
+function getMobileDetection(): boolean {
+  return (
+    window.matchMedia(MOBILE_MEDIA_QUERY).matches ||
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+    isCapacitorNativeShell()
+  );
 }
 
 export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: PreviewDialogProps) {
   const titleId = useId();
   const requestKey = docId ? `${docId}::${versionNumber ?? "latest"}` : null;
 
-  const isAndroidOrNative = useSyncExternalStore(
-    subscribeAndroidDetection,
-    getAndroidOrNativeSnapshot,
+  const isMobilePdf = useSyncExternalStore(
+    subscribeMobileDetection,
+    getMobileDetection,
     () => false,
   );
 
@@ -197,37 +213,8 @@ export function PreviewDialog({ open, onOpenChange, docId, versionNumber }: Prev
 
                 {payload.streamUrl ? (
                   payload.mimeType === "application/pdf" ? (
-                    isAndroidOrNative ? (
-                      <div
-                        data-testid="preview-android-card"
-                        className="space-y-3 rounded-xl border border-[var(--brand-700)]/30 bg-[var(--surface-subtle)] p-4 text-xs"
-                      >
-                        <p className="font-bold text-[var(--text)]">
-                          {payload.namaBerkas} (v{payload.nomorVersi} &bull; {payload.ukuranLabel})
-                        </p>
-                        <p className="leading-relaxed text-[var(--text-muted)]">
-                          {STRINGS_ID.previewDialog.androidPdfFallbackHint}
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          <a
-                            href={payload.streamUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-900)] px-4 py-2 text-xs font-bold text-white hover:bg-[var(--brand-800)]"
-                          >
-                            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-                            <span>{STRINGS_ID.previewDialog.openExternalButton}</span>
-                          </a>
-                          <a
-                            href={payload.downloadUrl ?? `${payload.streamUrl}&download=1`}
-                            download={payload.namaBerkas}
-                            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-700)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--brand-fg)] hover:bg-[var(--brand-100)]/40"
-                          >
-                            <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                            <span>{STRINGS_ID.previewDialog.downloadButton}</span>
-                          </a>
-                        </div>
-                      </div>
+                    isMobilePdf ? (
+                      <MobilePdfPreview key={payload.versionId} src={payload.streamUrl} />
                     ) : (
                       <div className="space-y-2">
                         <iframe

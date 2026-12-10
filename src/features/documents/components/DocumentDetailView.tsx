@@ -67,12 +67,14 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   const adminReasonId = useId();
   const [adminAction, setAdminAction] = useState<AdminActionKind | null>(null);
   const [adminReason, setAdminReason] = useState("");
+  const [resetSide, setResetSide] = useState<VerificationSide | "SEMUA">("SEMUA");
   const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
 
   const closeAdminDialog = useCallback(() => {
     setAdminAction(null);
     setAdminReason("");
+    setResetSide("SEMUA");
     setAdminError(null);
     setAdminSubmitting(false);
   }, []);
@@ -128,7 +130,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
           `/api/documents/${doc.docId}/verification`,
           {
             method: "DELETE",
-            body: JSON.stringify({ reason }),
+            body: JSON.stringify({ reason, side: resetSide === "SEMUA" ? undefined : resetSide }),
             fallbackError: "Gagal mereset status verifikasi.",
           },
         );
@@ -651,19 +653,6 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
             </div>
           ) : null}
 
-          {/* Tombol Dekan: Cabut Persetujuan saat DISETUJUI */}
-          {canVerify && doc.status === "DISETUJUI" ? (
-            <button
-              type="button"
-              data-testid="btn-revoke-approval"
-              onClick={() => openVerify("REVOKE_APPROVAL")}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--status-revision-dot)] bg-[var(--status-revision-bg)] px-4 py-2.5 text-xs font-bold text-[var(--status-revision-fg)] hover:opacity-90 sm:text-sm"
-            >
-              <RotateCcw aria-hidden="true" className="h-4 w-4" />
-              <span>{STRINGS_ID.documentDetail.btnRevokeApproval}</span>
-            </button>
-          ) : null}
-
           {/* Tombol 3: Tambah Catatan (Sejajar selebar kartu detail di PC/Laptop & HP) */}
           {canAddOrReplyNote ? (
             <button
@@ -773,16 +762,36 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
             </div>
 
             <div className="space-y-3 p-5">
+              {adminAction === "reset-verification" ? (
+                <label className="block space-y-1.5 text-xs font-semibold text-[var(--text)]">
+                  <span>Sisi Verifikasi</span>
+                  <select
+                    value={resetSide}
+                    onChange={(event) => {
+                      const side = event.target.value;
+                      setResetSide(side === "PIMPINAN" || side === "LPM" ? side : "SEMUA");
+                    }}
+                    className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3"
+                  >
+                    <option value="SEMUA">Kedua Sisi</option>
+                    <option value="PIMPINAN">Pimpinan (Dekan / Wakil Dekan)</option>
+                    <option value="LPM">Lembaga Penjaminan Mutu</option>
+                  </select>
+                </label>
+              ) : null}
               <div>
                 <label
                   htmlFor={adminReasonId}
                   className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
                 >
-                  {STRINGS_ID.documentDetail.confirmReasonLabel}
+                  {adminAction === "reset-verification"
+                    ? "Alasan Pengaturan Ulang (Wajib)"
+                    : STRINGS_ID.documentDetail.confirmReasonLabel}
                 </label>
                 <input
                   id={adminReasonId}
                   type="text"
+                  required={adminAction === "reset-verification"}
                   value={adminReason}
                   onChange={(e) => setAdminReason(e.target.value)}
                   placeholder={STRINGS_ID.documentDetail.confirmReasonPlaceholder}

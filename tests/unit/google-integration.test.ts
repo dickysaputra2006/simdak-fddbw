@@ -312,6 +312,10 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
     const sheetsTransport = new InMemorySheetsTransport();
     const driveTransport = new InMemoryDriveTransport();
     await seedSpreadsheetFromParsedSeed(sheetsTransport, parsedSeed);
+    await sheetsTransport.appendRows("Users", [
+      ["lpm-uji-aktif", "lpm.aktif@example.test", "LPM Uji", "LPM", "", "TRUE"],
+      ["lpm-uji-nonaktif", "lpm.nonaktif@example.test", "LPM Uji", "LPM", "", "FALSE"],
+    ]);
 
     const repo = new GoogleDocumentRepository({
       sheetsTransport,
@@ -384,6 +388,18 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
     expect(afterV2.status).toBe("MENUNGGU_VERIFIKASI");
     expect(afterV2.versiTerkini).toBe("v2");
     expect(afterV2.rowVersion).toBe(4);
+    for (const userId of ["usr-dekan-1", "usr-wadek-1", "lpm-uji-aktif"]) {
+      const notifications = await repo.listNotifications(userId);
+      expect(notifications.map((item) => item.pesan)).toEqual([
+        expect.stringMatching(/\(v2\).*Teknologi Informasi/),
+        expect.stringMatching(/\(v1\).*Teknologi Informasi/),
+      ]);
+      expect(new Set(notifications.map((item) => item.notifId)).size).toBe(2);
+    }
+    expect(await repo.listNotifications("lpm-uji-nonaktif")).toEqual([]);
+    await repo.markNotificationsRead("usr-wadek-1");
+    expect((await repo.listNotifications("usr-wadek-1")).every((item) => item.dibaca)).toBe(true);
+    expect((await repo.listNotifications("usr-dekan-1")).every((item) => !item.dibaca)).toBe(true);
     // Folder tidak dibuat ulang karena memakai cache ID folder idempoten
     expect(driveTransport.createFolderCallCount).toBe(3);
 
@@ -462,6 +478,7 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
     const docAfterFailure = await repo.getDocument("DOC-TI-008");
     expect(docAfterFailure?.doc.status).toBe("BELUM_DIUNGGAH");
     expect(docAfterFailure?.versions).toHaveLength(0);
+    expect(await repo.listNotifications("usr-dekan-1")).toEqual([]);
   });
 
   it("menangani galat kuota habis (429) dengan exponential backoff dan melempar GoogleQuotaError bila batas terlampaui", async () => {
@@ -852,7 +869,12 @@ describe("Tahap 4 — Integrasi Google Drive v3, Google Sheets v4, dan Allowlist
         return { completed: true, driveFileId: "file-1" };
       },
       async downloadFile(id) {
-        return { fileId: id, name: "a.pdf", mimeType: "application/pdf", content: new Uint8Array(1) };
+        return {
+          fileId: id,
+          name: "a.pdf",
+          mimeType: "application/pdf",
+          content: new Uint8Array(1),
+        };
       },
     };
 

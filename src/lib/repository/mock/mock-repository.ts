@@ -1,3 +1,4 @@
+import { buildUploadNotifications } from "@/features/documents/upload-notifications";
 import fs from "node:fs";
 import path from "node:path";
 import { parseSeedCsv, type ParsedSeedStore } from "@/lib/repository/mock/csv-parser";
@@ -17,6 +18,7 @@ import {
   recordVerificationHistory,
   resetMockGovernanceStore,
 } from "@/features/governance/store";
+import { withVerificationWrite } from "@/features/governance/verification-lock";
 import {
   listActiveSubcriteriaForScope,
   listMasterCriteria,
@@ -457,7 +459,19 @@ export class MockDocumentRepository implements DocumentRepository {
     };
   }
 
-  async createVersion(
+  createVersion(
+    docId: string,
+    file: UploadedFile,
+    by: UserProfile,
+    expectedRowVersion: number,
+    replyNote?: string,
+  ): Promise<Doc> {
+    return withVerificationWrite(docId, () =>
+      this.saveUploadedVersion(docId, file, by, expectedRowVersion, replyNote),
+    );
+  }
+
+  private async saveUploadedVersion(
     docId: string,
     file: UploadedFile,
     by: UserProfile,
@@ -494,6 +508,21 @@ export class MockDocumentRepository implements DocumentRepository {
     const nextVersionLabel = `v${nextVersionNumber}`;
     const nextVersionId = `${doc.docId}-${nextVersionLabel}`;
     const nowIso = new Date().toISOString();
+
+    const prodi = (await this.listProdi()).find((item) => item.prodiId === doc.prodiId);
+    const notifications = await buildUploadNotifications(
+      {
+        ...doc,
+        currentVersionId: nextVersionId,
+        versiTerkini: nextVersionLabel,
+        rowVersion: doc.rowVersion + 1,
+        diperbaruiPada: nowIso,
+      },
+      prodi?.nama ?? doc.prodiId,
+      process.env.DEMO_MODE === "true" && process.env.NEXT_PUBLIC_DEMO_MODE !== "false"
+        ? Object.values(DEMO_USERS)
+        : [],
+    );
 
     existingVersions.push({
       versionId: nextVersionId,
@@ -565,19 +594,27 @@ export class MockDocumentRepository implements DocumentRepository {
       sesudah: doc.status,
     });
 
-    state.notifications.unshift({
-      notifId: `NOTIF-${doc.docId}-${nextVersionLabel}-${Date.now()}`,
-      userId: DEMO_USERS.DEKAN.userId,
-      docId: doc.docId,
-      pesan: `Dokumen ${doc.docId} (${nextVersionLabel}) diunggah oleh ${by.nama} dan menunggu verifikasi LPM.`,
-      dibaca: false,
-      dibuatPada: nowIso,
-    });
+    const existingNotificationIds = new Set(state.notifications.map((item) => item.notifId));
+    state.notifications.unshift(
+      ...notifications.filter((item) => !existingNotificationIds.has(item.notifId)),
+    );
 
     return { ...doc };
   }
 
-  async transition(
+  transition(
+    docId: string,
+    action: StatusAction,
+    by: UserProfile,
+    note: string | undefined,
+    expectedRowVersion: number,
+  ): Promise<Doc> {
+    return withVerificationWrite(docId, () =>
+      this.saveVerificationDecision(docId, action, by, note, expectedRowVersion),
+    );
+  }
+
+  private async saveVerificationDecision(
     docId: string,
     action: StatusAction,
     by: UserProfile,
@@ -662,13 +699,26 @@ export class MockDocumentRepository implements DocumentRepository {
     return { ...doc };
   }
 
-  async resetDocumentVerification(
+  resetDocumentVerification(
+    docId: string,
+    by: UserProfile,
+    side?: VerificationSide,
+    reason?: string,
+  ): Promise<Doc> {
+    return withVerificationWrite(docId, () => this.resetVerification(docId, by, side, reason));
+  }
+
+  private async resetVerification(
     docId: string,
     by: UserProfile,
     side?: VerificationSide,
     reason?: string,
   ): Promise<Doc> {
     assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
+    const noteText = reason?.trim();
+    if (!noteText) {
+      throw new RepositoryValidationError("Alasan pengaturan ulang verifikasi wajib diisi.");
+    }
 
     const state = loadSeedState();
     const doc = state.docs.find((item) => item.docId.toUpperCase() === docId.trim().toUpperCase());
@@ -697,7 +747,6 @@ export class MockDocumentRepository implements DocumentRepository {
     doc.diperbaruiPada = nowIso;
     doc.rowVersion += 1;
 
-    const noteText = reason?.trim() || "Status verifikasi direset oleh Super Admin.";
     await recordVerificationHistory({
       docId: doc.docId,
       prodiId: doc.prodiId,

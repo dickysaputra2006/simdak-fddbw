@@ -235,7 +235,7 @@ export function DocumentTable({
       <div
         className={`border-b border-[var(--border)] p-4 sm:p-5 ${
           stickyToolbar
-            ? "sticky top-[60px] z-10 rounded-t-xl bg-[var(--surface)]/95 backdrop-blur-xs md:top-[64px]"
+            ? "md:sticky md:top-[64px] md:z-10 md:rounded-t-xl md:bg-[var(--surface)]/95 md:backdrop-blur-xs"
             : ""
         }`}
       >
@@ -426,7 +426,7 @@ export function DocumentTable({
           tabIndex={0}
           role="region"
           aria-labelledby={captionId}
-          className="simdak-table-wrapper"
+          className={`simdak-table-wrapper${stickyToolbar ? " max-md:[max-block-size:none]!" : ""}`}
         >
           <table
             className="simdak-doc-table text-left text-sm"

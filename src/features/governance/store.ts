@@ -696,6 +696,12 @@ export async function applyTwoSidedVerificationVote(params: {
     doc.currentVersionId ||
     `${doc.docId}-${doc.versiTerkini && doc.versiTerkini !== "-" ? doc.versiTerkini : "v1"}`;
   const existingVotes = await getVotesForVersion(doc.docId, versionId);
+  if (computeStatusFromVotes(existingVotes) === "DISETUJUI") {
+    return {
+      ok: false,
+      error: "Persetujuan final hanya dapat diatur ulang oleh Super Admin.",
+    };
+  }
   if (hasCrossSideSameUserConflict(existingVotes, sisi, by.userId)) {
     return {
       ok: false,
@@ -704,7 +710,6 @@ export async function applyTwoSidedVerificationVote(params: {
   }
 
   if (
-    action !== "REVOKE_APPROVAL" &&
     doc.status === "MENUNGGU_VERIFIKASI" &&
     existingVotes.some((vote) => vote.sisi === sisi)
   ) {

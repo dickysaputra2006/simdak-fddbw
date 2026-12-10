@@ -4,7 +4,6 @@ import { requireApiAuth } from "@/lib/authz/api-guard";
 import { AuthorizationError } from "@/lib/authz/authorize";
 import { GoogleQuotaError } from "@/lib/google/backoff";
 import { getDocumentRepository, RepositoryValidationError } from "@/lib/repository";
-import type { VerificationSide } from "@/lib/domain/types";
 import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
 
@@ -30,37 +29,27 @@ export async function DELETE(request: Request, context: RouteContext) {
   }
 
   const { docId } = await context.params;
-  let side: VerificationSide | undefined;
-  let reason: string | undefined;
-
+  let body: unknown;
   try {
     const text = await request.text();
-    if (text.trim().length > 0) {
-      const parsed = resetVerificationSchema.safeParse(JSON.parse(text));
-      if (!parsed.success) {
-        return NextResponse.json(
-          {
-            error:
-              parsed.error.issues[0]?.message ?? "Format permintaan reset verifikasi tidak valid.",
-          },
-          { status: 400 },
-        );
-      }
-      side = parsed.data.side;
-      if (typeof parsed.data.reason === "string") {
-        reason = parsed.data.reason;
-      }
-    }
+    body = text.trim() ? JSON.parse(text) : {};
   } catch {
     return NextResponse.json(
       { error: "Format permintaan reset verifikasi tidak valid." },
       { status: 400 },
     );
   }
+  const parsed = resetVerificationSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Permintaan atur ulang verifikasi tidak valid." },
+      { status: 400 },
+    );
+  }
 
   try {
     const repo = getDocumentRepository();
-    await repo.resetDocumentVerification(docId, user, side, reason);
+    await repo.resetDocumentVerification(docId, user, parsed.data.side, parsed.data.reason);
     const detail = await repo.getDocument(docId);
     return NextResponse.json({ detail });
   } catch (err) {

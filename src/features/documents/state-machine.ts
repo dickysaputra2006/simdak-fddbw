@@ -62,21 +62,11 @@ export function validateStatusTransition(
       return { valid: true, nextStatus: "PERLU_REVISI" };
     }
 
-    case "REVOKE_APPROVAL": {
-      if (currentStatus !== "DISETUJUI") {
-        return {
-          valid: false,
-          error: `Pencabutan persetujuan hanya berlaku untuk dokumen berstatus Disetujui (saat ini: ${currentStatus}).`,
-        };
-      }
-      if (trimmedNote.length === 0) {
-        return {
-          valid: false,
-          error: "Catatan alasan pencabutan persetujuan wajib diisi.",
-        };
-      }
-      return { valid: true, nextStatus: "PERLU_REVISI" };
-    }
+    case "REVOKE_APPROVAL":
+      return {
+        valid: false,
+        error: "Persetujuan hanya dapat diatur ulang oleh Super Admin.",
+      };
   }
 }
 

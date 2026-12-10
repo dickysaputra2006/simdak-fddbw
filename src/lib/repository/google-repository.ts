@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { buildUploadNotifications } from "@/features/documents/upload-notifications";
 import { MOCK_KRITERIA_LIST, MOCK_SUBKRITERIA_LIST } from "@/lib/repository/mock/criteria-catalog";
 import {
   RepositoryConflictError,
@@ -15,6 +16,7 @@ import {
   recordUploadHistory,
   recordVerificationHistory,
 } from "@/features/governance/store";
+import { withVerificationWrite } from "@/features/governance/verification-lock";
 import {
   listMasterCriteria,
   listMasterProdi,
@@ -99,6 +101,7 @@ interface ParsedSheetsSnapshot {
   notifications: Array<{ item: NotificationItem; sheetRowNumber: number }>;
 }
 
+const NOTIFICATIONS_RANGE = "Notifications!A2:F";
 const SNAPSHOT_CACHE_KEY = "sheets_full_snapshot";
 export const DEFAULT_GOOGLE_CACHE_TTL_MS = 45_000;
 const DEFAULT_STALE_FALLBACK_MAX_AGE_MS = 5 * 60_000;
@@ -170,7 +173,9 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     const fetchAndParse = async (): Promise<ParsedSheetsSnapshot> => {
       try {
-        const ranges = SHEET_TAB_NAMES.map((tab) => `${tab}!A2:Z2000`);
+        const ranges = SHEET_TAB_NAMES.map((tab) =>
+          tab === "Notifications" ? NOTIFICATIONS_RANGE : `${tab}!A2:Z2000`,
+        );
         const rawMap = await withExponentialBackoff(
           () => this.sheetsTransport.batchGetRanges(ranges),
           this.backoffOptions,
@@ -345,7 +350,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
               prodiId: r[4]?.trim() ? r[4].trim() : undefined,
               aktif: parseSheetBoolean(r[5]),
             }))
-        : Object.values(DEMO_USERS).map((u) => ({ ...u }));
+        : [];
 
     const auditRows = rawMap["AuditLog!A2:Z2000"] ?? [];
     const auditLogs: AuditLogEntry[] = auditRows
@@ -361,7 +366,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         sesudah: r[7] || "",
       }));
 
-    const notifRows = rawMap["Notifications!A2:Z2000"] ?? [];
+    const notifRows = rawMap[NOTIFICATIONS_RANGE] ?? [];
     const notifications: Array<{ item: NotificationItem; sheetRowNumber: number }> = [];
     notifRows.forEach((r, idx) => {
       if (!r[0]) {
@@ -698,7 +703,19 @@ export class GoogleDocumentRepository implements DocumentRepository {
     return newDoc;
   }
 
-  async createVersion(
+  createVersion(
+    docId: string,
+    file: UploadedFile,
+    by: UserProfile,
+    expectedRowVersion: number,
+    replyNote?: string,
+  ): Promise<Doc> {
+    return withVerificationWrite(docId, () =>
+      this.saveUploadedVersion(docId, file, by, expectedRowVersion, replyNote),
+    );
+  }
+
+  private async saveUploadedVersion(
     docId: string,
     file: UploadedFile,
     by: UserProfile,
@@ -753,6 +770,28 @@ export class GoogleDocumentRepository implements DocumentRepository {
       ? `${subkriteria.subkriteriaId} ${subkriteria.nama}`
       : current.subkriteriaId;
 
+    const updatedDoc: Doc = {
+      ...current,
+      status: uploadTransition.nextStatus,
+      versiTerkini: `v${nextVersionNumber}`,
+      currentVersionId: versionId,
+      deskripsi: file.deskripsi || current.deskripsi,
+      diperbaruiPada: nowIso,
+      rowVersion: current.rowVersion + 1,
+    };
+
+    const prodiList = isMysqlConfigured() ? await listMasterProdi() : snap.prodiList;
+    const prodiName = prodiList.find((prodi) => prodi.prodiId === current.prodiId)?.nama;
+    const notifications = await buildUploadNotifications(
+      updatedDoc,
+      prodiName ?? current.prodiId,
+      snap.users,
+    );
+    const existingNotificationIds = new Set(snap.notifications.map(({ item }) => item.notifId));
+    const notificationRows = notifications
+      .filter((item) => !existingNotificationIds.has(item.notifId))
+      .map((item) => [item.notifId, item.userId, item.docId, item.pesan, "FALSE", item.dibuatPada]);
+
     const rawBytes =
       file.contentBytes ??
       new Uint8Array(
@@ -771,16 +810,6 @@ export class GoogleDocumentRepository implements DocumentRepository {
       content: rawBytes,
       description: file.deskripsi || current.deskripsi,
     });
-
-    const updatedDoc: Doc = {
-      ...current,
-      status: uploadTransition.nextStatus,
-      versiTerkini: `v${nextVersionNumber}`,
-      currentVersionId: versionId,
-      deskripsi: file.deskripsi || current.deskripsi,
-      diperbaruiPada: nowIso,
-      rowVersion: current.rowVersion + 1,
-    };
 
     const newVersionRow: string[] = [
       versionId,
@@ -822,15 +851,6 @@ export class GoogleDocumentRepository implements DocumentRepository {
       `${updatedDoc.status} (${updatedDoc.versiTerkini})`,
     ];
 
-    const notifRow: string[] = [
-      `NOTIF-${crypto.randomUUID()}`,
-      DEMO_USERS.DEKAN.userId,
-      current.docId,
-      `Dokumen ${current.docId} (${current.namaDokumen}) ${updatedDoc.versiTerkini} menunggu verifikasi LPM.`,
-      "FALSE",
-      nowIso,
-    ];
-
     // Catat versi berkas di Google Sheets; bila gagal setelah unggah Drive, tandai berkas yatim
     try {
       const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
@@ -867,11 +887,6 @@ export class GoogleDocumentRepository implements DocumentRepository {
         () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
         this.writeBackoffOptions(false),
       );
-      await withExponentialBackoff(
-        () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-        this.writeBackoffOptions(false),
-      );
-
       await recordUploadHistory({
         docId: current.docId,
         prodiId: current.prodiId,
@@ -887,6 +902,12 @@ export class GoogleDocumentRepository implements DocumentRepository {
         driveFileId: driveUpload.driveFileId,
         waktu: nowIso,
       });
+      if (notificationRows.length > 0) {
+        await withExponentialBackoff(
+          () => this.sheetsTransport.appendRows("Notifications", notificationRows),
+          this.writeBackoffOptions(false),
+        );
+      }
     } catch (sheetErr) {
       this.orphanFiles.push({
         driveFileId: driveUpload.driveFileId,
@@ -906,7 +927,19 @@ export class GoogleDocumentRepository implements DocumentRepository {
     return { ...updatedDoc };
   }
 
-  async transition(
+  transition(
+    docId: string,
+    action: StatusAction,
+    by: UserProfile,
+    note: string | undefined,
+    expectedRowVersion: number,
+  ): Promise<Doc> {
+    return withVerificationWrite(docId, () =>
+      this.saveVerificationDecision(docId, action, by, note, expectedRowVersion),
+    );
+  }
+
+  private async saveVerificationDecision(
     docId: string,
     action: StatusAction,
     by: UserProfile,
@@ -1027,13 +1060,26 @@ export class GoogleDocumentRepository implements DocumentRepository {
     return { ...updatedDoc };
   }
 
-  async resetDocumentVerification(
+  resetDocumentVerification(
+    docId: string,
+    by: UserProfile,
+    side?: VerificationSide,
+    reason?: string,
+  ): Promise<Doc> {
+    return withVerificationWrite(docId, () => this.resetVerification(docId, by, side, reason));
+  }
+
+  private async resetVerification(
     docId: string,
     by: UserProfile,
     side?: VerificationSide,
     reason?: string,
   ): Promise<Doc> {
     assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
+    const noteText = reason?.trim();
+    if (!noteText) {
+      throw new RepositoryValidationError("Alasan pengaturan ulang verifikasi wajib diisi.");
+    }
 
     const snap = await this.loadSnapshot(true);
     const normalizedId = docId.trim().toUpperCase();
@@ -1088,7 +1134,6 @@ export class GoogleDocumentRepository implements DocumentRepository {
       this.writeBackoffOptions(true),
     );
 
-    const noteText = reason?.trim() || "Status verifikasi direset oleh Super Admin.";
     await recordVerificationHistory({
       docId: current.docId,
       prodiId: current.prodiId,
@@ -1394,6 +1439,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     return snap.notifications
       .map((n) => n.item)
       .filter((item) => item.userId === userId)
+      .sort((a, b) => b.dibuatPada.localeCompare(a.dibuatPada))
       .map((item) => ({ ...item }));
   }
 
@@ -1430,7 +1476,8 @@ export class GoogleDocumentRepository implements DocumentRepository {
   async findUserByEmail(email: string): Promise<UserProfile | null> {
     const snap = await this.loadSnapshot();
     const normalized = email.trim().toLowerCase();
-    const found = snap.users.find((u) => u.email.toLowerCase() === normalized);
+    const accounts = snap.users.length > 0 ? snap.users : Object.values(DEMO_USERS);
+    const found = accounts.find((u) => u.email.toLowerCase() === normalized);
     return found ? { ...found } : null;
   }
 

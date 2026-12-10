@@ -336,7 +336,7 @@ export const STRINGS_ID = {
     btnAdminDeleteDocument: "Hapus Dokumen",
     confirmResetVerifTitle: "Konfirmasi Atur Ulang Verifikasi",
     confirmResetVerifDesc:
-      "Suara verifikasi aktif dari kedua pihak pada versi terkini akan dihapus dan status kembali Menunggu Verifikasi. Riwayat keputusan tetap tersimpan permanen.",
+      "Keputusan aktif pada sisi yang dipilih akan diatur ulang untuk versi terkini. Riwayat keputusan tetap tersimpan.",
     confirmDeleteFileTitle: "Konfirmasi Hapus Berkas Terkini",
     confirmDeleteFileDesc:
       "Berkas versi terbaru akan dilepas dari dokumen ini dan status akan mundur ke versi sebelumnya atau Belum Diunggah.",
@@ -413,6 +413,15 @@ export const STRINGS_ID = {
       "Pratinjau langsung di browser tersedia untuk berkas PDF. Untuk berkas Word (.docx) atau Excel (.xlsx), silakan gunakan tombol Unduh Berkas di bawah.",
     androidPdfFallbackHint:
       "Jika pratinjau PDF tidak tampil pada perangkat seluler atau aplikasi Android, silakan buka atau unduh berkas asli melalui tombol di bawah.",
+    pdfViewerLabel: "Penampil PDF",
+    pdfLoading: "Memuat halaman PDF…",
+    pdfLoadError:
+      "PDF tidak dapat ditampilkan. Silakan buka tampilan penuh atau unduh berkas asli.",
+    pdfPageLabel: (current: number, total: number) => `Halaman ${current} dari ${total}`,
+    previousPage: "Halaman sebelumnya",
+    nextPage: "Halaman berikutnya",
+    zoomOut: "Perkecil tampilan",
+    zoomIn: "Perbesar tampilan",
     openExternalButton: "Buka Tampilan Penuh",
     downloadButton: "Unduh Berkas Asli",
     closeButton: "Tutup Pratinjau",
