@@ -189,7 +189,7 @@ describe("State Machine Status & Validasi Unggahan (DATA_MODEL.md)", () => {
     );
     expect(logs.some((l) => l.entitasId === "DOC-TI-007" && l.aksi === "APPROVE_LPM")).toBe(true);
 
-    const operatorNotifs = await repo.listNotifications(DEMO_USERS.OPERATOR_PRODI.userId);
+    const operatorNotifs = await repo.listNotifications("usr-dosen-ti-1");
     expect(operatorNotifs.some((n) => n.docId === "DOC-TI-007" && !n.dibaca)).toBe(true);
   });
 });

@@ -146,6 +146,7 @@ export default async function DokumenPage({ searchParams }: DokumenPageProps) {
         initialQuery={initialQuery}
         votesByDocId={votesByDocId}
         heading={tableHeading}
+        liveRefresh
       />
     </div>
   );

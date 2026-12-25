@@ -80,7 +80,7 @@ export function FacultyHomeView({
   const visibleItems = filteredItems.slice(0, QUICK_LIST_LIMIT);
 
   const isHealthNormal = systemHealth
-    ? (!systemHealth.mysql.configured || systemHealth.mysql.ok) &&
+    ? systemHealth.mysql.ok &&
       (!systemHealth.google.configured || (systemHealth.google.ok && !systemHealth.google.tokenExpired))
     : true;
 
@@ -312,11 +312,13 @@ export function FacultyHomeView({
             <span className="text-[var(--text-muted)]">
               MySQL:{" "}
               <strong className="font-semibold text-[var(--text)]">
-                {!systemHealth.mysql.configured
-                  ? "Simulasi"
-                  : systemHealth.mysql.ok
+                {systemHealth.mysql.configured
+                  ? systemHealth.mysql.ok
                     ? "Terhubung"
-                    : "Bermasalah"}
+                    : "Bermasalah"
+                  : systemHealth.mysql.ok
+                    ? "Simulasi"
+                    : "Belum Diatur"}
               </strong>{" "}
               · Google:{" "}
               <strong className="font-semibold text-[var(--text)]">

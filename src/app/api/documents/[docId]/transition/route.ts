@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { buildVerificationWarning } from "@/features/verification/follow-up-warning";
 import { transitionDocumentSchema } from "@/features/verification/schemas";
 import { forbiddenJsonResponse, requireAuthenticatedApiUser } from "@/lib/authz/api-guard";
 import { authorize } from "@/lib/authz/authorize";
@@ -6,6 +7,7 @@ import {
   getDocumentRepository,
   RepositoryConflictError,
   RepositoryValidationError,
+  RepositoryWriteError,
 } from "@/lib/repository";
 import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
@@ -69,15 +71,20 @@ export async function POST(request: Request, context: RouteContext) {
       : detail.doc.rowVersion;
 
   try {
-    const updatedDoc = await repo.transition(
+    const { failedFollowUps = [], ...updatedDoc } = await repo.transition(
       detail.doc.docId,
       payload.action,
       user,
       payload.note,
       expectedRowVersion,
     );
-    const updatedDetail = await repo.getDocument(updatedDoc.docId);
-    return NextResponse.json({ detail: updatedDetail });
+    // Keputusan sudah tersimpan; gagal memuat rincian terbaru tidak boleh dijawab sebagai kegagalan.
+    const freshDetail = await repo.getDocument(updatedDoc.docId).catch(() => null);
+    const warning = buildVerificationWarning(failedFollowUps, freshDetail !== null);
+    return NextResponse.json({
+      detail: freshDetail ?? { ...detail, doc: updatedDoc },
+      ...(warning ? { warning } : {}),
+    });
   } catch (err) {
     if (err instanceof RepositoryConflictError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
@@ -85,8 +92,11 @@ export async function POST(request: Request, context: RouteContext) {
     if (err instanceof RepositoryValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
+    if (err instanceof RepositoryWriteError) {
+      return NextResponse.json({ error: err.message }, { status: err.statusCode });
+    }
     return NextResponse.json(
-      { error: "Terjadi kesalahan saat memproses perubahan status." },
+      { error: "Keputusan verifikasi belum dapat diproses. Silakan coba lagi." },
       { status: 500 },
     );
   }

@@ -124,6 +124,14 @@ export interface DocDetail {
   verifications?: VerificationVote[];
 }
 
+/** Pencatatan pendamping verifikasi yang boleh gagal tanpa membatalkan keputusan tersimpan. */
+export type VerificationFollowUp = "catatan" | "log" | "notifikasi" | "riwayat";
+
+export interface VerifiedDoc extends Doc {
+  /** Hanya terisi bila keputusan sudah tersimpan tetapi sebagian pencatatannya gagal. */
+  failedFollowUps?: VerificationFollowUp[];
+}
+
 export interface UploadedFile {
   namaBerkas: string;
   mimeType: AllowedMimeType;

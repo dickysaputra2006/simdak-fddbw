@@ -42,6 +42,10 @@ export function VerifyDialog({
   const [note, setNote] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [savedWithWarning, setSavedWithWarning] = useState<{
+    detail: DocDetail;
+    message: string;
+  } | null>(null);
 
   const activeAction = actionOverride ?? action;
   const isNoteRequired = activeAction === "REQUEST_REVISION" || activeAction === "REVOKE_APPROVAL";
@@ -51,7 +55,16 @@ export function VerifyDialog({
     setNote("");
     setErrorMessage(null);
     setSubmitting(false);
+    setSavedWithWarning(null);
   }, []);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && savedWithWarning) {
+      setSavedWithWarning(null);
+      onVerified?.(savedWithWarning.detail);
+    }
+    onOpenChange(nextOpen);
+  };
 
   const handleNoteBlur = () => {
     if (isNoteRequired && note.trim().length === 0) {
@@ -61,7 +74,7 @@ export function VerifyDialog({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!doc || submitting) {
+    if (!doc || submitting || savedWithWarning) {
       return;
     }
 
@@ -74,7 +87,7 @@ export function VerifyDialog({
     setErrorMessage(null);
 
     try {
-      const data = await apiFetchJson<{ detail?: DocDetail }>(
+      const data = await apiFetchJson<{ detail?: DocDetail; warning?: string }>(
         `/api/documents/${doc.docId}/transition`,
         {
           method: "POST",
@@ -95,6 +108,11 @@ export function VerifyDialog({
 
       await refreshNotifications();
       router.refresh();
+      if (data.warning) {
+        setSavedWithWarning({ detail: data.detail, message: data.warning });
+        setSubmitting(false);
+        return;
+      }
       onVerified?.(data.detail);
       onOpenChange(false);
     } catch (err) {
@@ -131,7 +149,7 @@ export function VerifyDialog({
   return (
     <NativeDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       onAfterClose={resetForm}
       ariaLabelledBy={titleId}
       testId="verify-dialog"
@@ -170,7 +188,7 @@ export function VerifyDialog({
 
             <button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               aria-label={STRINGS_ID.a11y.closeDialog}
               className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] sm:min-h-9 sm:min-w-9"
             >
@@ -204,7 +222,7 @@ export function VerifyDialog({
               </div>
             ) : null}
 
-            {allowActionSwitch && doc.status === "MENUNGGU_VERIFIKASI" ? (
+            {allowActionSwitch && doc.status === "MENUNGGU_VERIFIKASI" && !savedWithWarning ? (
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-[var(--text)]">
                   {STRINGS_ID.verifyDialog.actionChoiceLabel}
@@ -260,6 +278,7 @@ export function VerifyDialog({
                 name="note"
                 rows={3}
                 required={isNoteRequired}
+                readOnly={savedWithWarning !== null}
                 value={note}
                 onChange={(event) => {
                   setNote(event.target.value);
@@ -286,29 +305,43 @@ export function VerifyDialog({
                   <span>{errorMessage}</span>
                 </div>
               ) : null}
+              {savedWithWarning ? (
+                <div
+                  role="alert"
+                  data-testid="verify-dialog-warning"
+                  className="flex items-start gap-2 rounded-xl border border-[var(--status-pending-dot)]/40 bg-[var(--status-pending-bg)] p-3 text-xs font-semibold text-[var(--status-pending-fg)]"
+                >
+                  <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{savedWithWarning.message}</span>
+                </div>
+              ) : null}
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-3.5">
             <button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
             >
-              {STRINGS_ID.verifyDialog.cancelButton}
+              {savedWithWarning
+                ? STRINGS_ID.verifyDialog.closeButton
+                : STRINGS_ID.verifyDialog.cancelButton}
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              data-testid="verify-submit-button"
-              className={`inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors disabled:opacity-60 ${
-                activeAction === "APPROVE"
-                  ? "bg-[var(--brand-700)] hover:bg-[var(--brand-800)]"
-                  : "bg-[var(--status-revision-dot)] hover:opacity-90"
-              }`}
-            >
-              {submitting ? STRINGS_ID.verifyDialog.submittingButton : confirmLabel}
-            </button>
+            {savedWithWarning ? null : (
+              <button
+                type="submit"
+                disabled={submitting}
+                data-testid="verify-submit-button"
+                className={`inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors disabled:opacity-60 ${
+                  activeAction === "APPROVE"
+                    ? "bg-[var(--brand-700)] hover:bg-[var(--brand-800)]"
+                    : "bg-[var(--status-revision-dot)] hover:opacity-90"
+                }`}
+              >
+                {submitting ? STRINGS_ID.verifyDialog.submittingButton : confirmLabel}
+              </button>
+            )}
           </div>
         </form>
       ) : null}

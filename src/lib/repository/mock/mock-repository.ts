@@ -1,3 +1,8 @@
+import { listNotificationAccounts } from "@/features/documents/notification-recipients";
+import {
+  buildNoteNotifications,
+  buildVerificationNotifications,
+} from "@/features/documents/review-notifications";
 import { buildUploadNotifications } from "@/features/documents/upload-notifications";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,13 +14,17 @@ import {
   type DocumentListQuery,
   type DocumentRepository,
   type ProdiUpdateInput,
+  type RepositoryBackupData,
 } from "@/lib/repository";
+import { buildNextDocumentId } from "@/lib/repository/document-id";
+import { compareDocsByLatestUpdate } from "@/lib/repository/ordering";
 import {
   applyTwoSidedVerificationVote,
   clearVotesForVersion,
   getVotesForVersion,
   recordUploadHistory,
   recordVerificationHistory,
+  recordVoteHistory,
   resetMockGovernanceStore,
 } from "@/features/governance/store";
 import { withVerificationWrite } from "@/features/governance/verification-lock";
@@ -73,6 +82,13 @@ const globalForMockState = globalThis as unknown as {
   __simdakMockState?: MockMemoryState | null;
   __simdakMockSeedMode?: MockSeedMode | null;
 };
+
+/** Akun contoh hanya ikut diberi tahu saat pengalih peran demo aktif. */
+function listDemoModeAccounts(): UserProfile[] {
+  return process.env.DEMO_MODE === "true" && process.env.NEXT_PUBLIC_DEMO_MODE !== "false"
+    ? Object.values(DEMO_USERS)
+    : [];
+}
 
 function resolveMockSeedMode(): MockSeedMode {
   if (globalForMockState.__simdakMockSeedMode) {
@@ -365,14 +381,12 @@ export class MockDocumentRepository implements DocumentRepository {
       throw new RepositoryValidationError("Nama dokumen minimal 3 karakter.");
     }
 
-    const existingNums = state.docs
-      .filter((d) => d.prodiId.toUpperCase() === prodi.prodiId.toUpperCase())
-      .map((d) => {
-        const match = /-(\d+)$/.exec(d.docId);
-        return match ? Number.parseInt(match[1] ?? "0", 10) : 0;
-      });
-    const nextNumber = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
-    const docId = `DOC-${prodi.prodiId.toUpperCase()}-${String(nextNumber).padStart(3, "0")}`;
+    const docId = buildNextDocumentId(prodi.prodiId, [
+      ...state.docs.map((doc) => doc.docId),
+      ...state.versionsByDocId.keys(),
+      ...state.notesByDocId.keys(),
+      ...state.auditLogs.map((log) => log.entitasId),
+    ]);
     const nowIso = new Date().toISOString();
 
     const newDoc: Doc = {
@@ -519,9 +533,7 @@ export class MockDocumentRepository implements DocumentRepository {
         diperbaruiPada: nowIso,
       },
       prodi?.nama ?? doc.prodiId,
-      process.env.DEMO_MODE === "true" && process.env.NEXT_PUBLIC_DEMO_MODE !== "false"
-        ? Object.values(DEMO_USERS)
-        : [],
+      listDemoModeAccounts(),
     );
 
     existingVersions.push({
@@ -630,29 +642,32 @@ export class MockDocumentRepository implements DocumentRepository {
       throw new RepositoryConflictError(doc.docId, expectedRowVersion, doc.rowVersion);
     }
 
+    const accounts = await listNotificationAccounts(listDemoModeAccounts());
+    const nowIso = new Date().toISOString();
     const voteOutcome = await applyTwoSidedVerificationVote({
       doc,
       action,
       by,
       note,
+      waktu: nowIso,
     });
     if (!voteOutcome.ok) {
       throw new RepositoryValidationError(voteOutcome.error);
     }
 
-    const nextStatus = voteOutcome.nextStatus;
+    const { nextStatus, vote } = voteOutcome;
     const prevStatus = doc.status;
-    const nowIso = new Date().toISOString();
     doc.status = nextStatus;
     doc.diperbaruiPada = nowIso;
     doc.rowVersion += 1;
+    await recordVoteHistory(doc, vote);
 
     if (note && note.trim().length > 0) {
       const notes = state.notesByDocId.get(doc.docId) ?? [];
       notes.push({
         noteId: `NOTE-${doc.docId}-${notes.length + 1}`,
         docId: doc.docId,
-        versionId: voteOutcome.versionId,
+        versionId: vote.versionId,
         penulis: by.nama,
         peranPenulis: by.role,
         jenis: "VERIFIKASI",
@@ -666,35 +681,16 @@ export class MockDocumentRepository implements DocumentRepository {
       logId: `LOG-${doc.docId}-${action}-${Date.now()}`,
       waktu: nowIso,
       userId: by.userId,
-      aksi: `${action}_${voteOutcome.sisi}`,
+      aksi: `${action}_${vote.sisi}`,
       entitas: "Documents",
       entitasId: doc.docId,
       sebelum: prevStatus,
       sesudah: nextStatus,
     });
 
-    const notifMessage =
-      nextStatus === "DISETUJUI"
-        ? `Dokumen ${doc.docId} (${doc.namaDokumen}) telah disetujui kedua pihak (Pimpinan dan LPM).`
-        : nextStatus === "PERLU_REVISI"
-          ? `Dokumen ${doc.docId} memerlukan revisi (${by.nama}): ${note?.trim() ?? ""}`
-          : `Pihak ${voteOutcome.sisi === "PIMPINAN" ? "Pimpinan" : "LPM"} menyetujui ${doc.docId}; menunggu pihak ${voteOutcome.sisi === "PIMPINAN" ? "LPM" : "Pimpinan"}.`;
-
-    const recipientId =
-      nextStatus === "MENUNGGU_VERIFIKASI"
-        ? voteOutcome.sisi === "PIMPINAN"
-          ? DEMO_USERS.LPM.userId
-          : DEMO_USERS.DEKAN.userId
-        : DEMO_USERS.OPERATOR_PRODI.userId;
-
-    state.notifications.unshift({
-      notifId: `NOTIF-${doc.docId}-${action}-${Date.now()}`,
-      userId: recipientId,
-      docId: doc.docId,
-      pesan: notifMessage,
-      dibaca: false,
-      dibuatPada: nowIso,
-    });
+    state.notifications.unshift(
+      ...buildVerificationNotifications({ doc, sisi: vote.sisi, by, note, accounts }),
+    );
 
     return { ...doc };
   }
@@ -774,11 +770,24 @@ export class MockDocumentRepository implements DocumentRepository {
     return { ...doc };
   }
 
-  async deleteDocumentOrFile(
+  deleteDocumentOrFile(
     docId: string,
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
+  ): Promise<{ deleted: boolean; doc: Doc | null }> {
+    return withVerificationWrite(docId, () =>
+      this.removeDocumentOrFile(docId, mode, by, reason, expectedRowVersion),
+    );
+  }
+
+  private async removeDocumentOrFile(
+    docId: string,
+    mode: "file" | "document",
+    by: UserProfile,
+    reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }> {
     assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
 
@@ -811,6 +820,9 @@ export class MockDocumentRepository implements DocumentRepository {
       return { deleted: true, doc: null };
     }
 
+    if (expectedRowVersion !== undefined && expectedRowVersion !== doc.rowVersion) {
+      throw new RepositoryConflictError(doc.docId, expectedRowVersion, doc.rowVersion);
+    }
     const versions = state.versionsByDocId.get(doc.docId) ?? [];
     if (versions.length === 0) {
       throw new RepositoryValidationError("Dokumen belum memiliki berkas versi untuk dihapus.");
@@ -890,16 +902,14 @@ export class MockDocumentRepository implements DocumentRepository {
       sesudah: `${note.jenis}: ${trimmedContent.slice(0, 60)}`,
     });
 
-    const recipientUserId =
-      by.role === "OPERATOR_PRODI" ? DEMO_USERS.DEKAN.userId : DEMO_USERS.OPERATOR_PRODI.userId;
-    state.notifications.unshift({
-      notifId: `NOTIF-${doc.docId}-NOTE-${Date.now()}`,
-      userId: recipientUserId,
-      docId: doc.docId,
-      pesan: `Catatan baru pada ${doc.docId} dari ${by.nama}: ${trimmedContent}`,
-      dibaca: false,
-      dibuatPada: nowIso,
-    });
+    state.notifications.unshift(
+      ...buildNoteNotifications({
+        doc,
+        note: created,
+        by,
+        accounts: await listNotificationAccounts(listDemoModeAccounts()),
+      }),
+    );
 
     return { ...created };
   }
@@ -924,10 +934,7 @@ export class MockDocumentRepository implements DocumentRepository {
     );
 
     return prodiDocs
-      .sort((a, b) => {
-        const byTime = b.diperbaruiPada.localeCompare(a.diperbaruiPada);
-        return byTime !== 0 ? byTime : a.docId.localeCompare(b.docId);
-      })
+      .sort(compareDocsByLatestUpdate)
       .slice(0, limit)
       .map((item) => ({ ...item }));
   }
@@ -965,6 +972,18 @@ export class MockDocumentRepository implements DocumentRepository {
         item.dibaca = true;
       }
     }
+  }
+
+  async exportBackupData(): Promise<RepositoryBackupData> {
+    const state = loadSeedState();
+    return structuredClone({
+      docs: state.docs,
+      versions: [...state.versionsByDocId.values()].flat(),
+      notes: [...state.notesByDocId.values()].flat(),
+      users: Object.values(DEMO_USERS),
+      auditLogs: [...state.auditLogs].reverse(),
+      notifications: state.notifications,
+    });
   }
 
   async findUserByEmail(email: string): Promise<UserProfile | null> {

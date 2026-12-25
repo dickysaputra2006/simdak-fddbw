@@ -53,6 +53,8 @@ export interface BackoffOptions {
   maxDelayMs?: number;
   timeoutMs?: number;
   idempotent?: boolean;
+  /** Berapa kali operasi yang melewati batas waktu diulang. Hanya untuk pembacaan; bawaannya 0. */
+  timeoutRetries?: number;
   sleepFn?: (ms: number) => Promise<void>;
 }
 
@@ -277,6 +279,7 @@ export async function withExponentialBackoff<T>(
   const maxDelayMs = options.maxDelayMs ?? 2000;
   const timeoutMs = options.timeoutMs ?? DEFAULT_GOOGLE_TIMEOUT_MS;
   const idempotent = options.idempotent ?? true;
+  let timeoutRetriesLeft = options.timeoutRetries ?? 0;
   const sleep = options.sleepFn ?? defaultSleep;
 
   let attempt = 0;
@@ -289,7 +292,11 @@ export async function withExponentialBackoff<T>(
         throw new GoogleAuthTokenError();
       }
       if (err instanceof GoogleTimeoutError) {
-        throw err;
+        if (timeoutRetriesLeft <= 0) {
+          throw err;
+        }
+        timeoutRetriesLeft -= 1;
+        continue;
       }
 
       const { retryable, isQuota, isNetwork } = isRetryableGoogleError(err);

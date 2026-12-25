@@ -87,6 +87,20 @@ export function getMysqlPool(env: NodeJS.ProcessEnv = process.env): Pool | null 
   return pool;
 }
 
+/** Semua tabel SIMDAK, sesuai `SCHEMA_STATEMENTS`. Kolom pertama setiap tabel adalah kunci utamanya. */
+export const MYSQL_TABLES = [
+  "users",
+  "prodi",
+  "kriteria",
+  "prodi_bagian",
+  "verifikasi",
+  "riwayat_upload",
+  "riwayat_verifikasi",
+  "settings",
+] as const;
+
+export type MysqlTableName = (typeof MYSQL_TABLES)[number];
+
 const SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS users (
     user_id VARCHAR(64) NOT NULL PRIMARY KEY,

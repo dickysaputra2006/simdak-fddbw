@@ -165,21 +165,31 @@ export function AdminSystemHealthCard({ initialHealth }: AdminSystemHealthCardPr
               </span>
               <span
                 className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  !health.mysql.configured
-                    ? "bg-[var(--surface-subtle)] text-[var(--text-muted)]"
-                    : health.mysql.ok
+                  !health.mysql.ok
+                    ? "bg-[var(--status-revision-bg)] text-[var(--status-revision-fg)]"
+                    : health.mysql.configured
                       ? "bg-[var(--status-approved-bg)] text-[var(--status-approved-fg)]"
-                      : "bg-[var(--status-revision-bg)] text-[var(--status-revision-fg)]"
+                      : "bg-[var(--surface-subtle)] text-[var(--text-muted)]"
                 }`}
               >
-                {!health.mysql.configured
-                  ? "Nonaktif (Simulasi)"
-                  : health.mysql.ok
+                {health.mysql.configured
+                  ? health.mysql.ok
                     ? "Terhubung"
-                    : "Bermasalah"}
+                    : "Bermasalah"
+                  : health.mysql.ok
+                    ? "Nonaktif (Simulasi)"
+                    : "Belum Diatur"}
               </span>
             </div>
-            <p className="leading-relaxed text-[var(--text-muted)]">{health.mysql.message}</p>
+            <p
+              className={
+                health.mysql.configured || health.mysql.ok
+                  ? "leading-relaxed text-[var(--text-muted)]"
+                  : "leading-relaxed font-semibold text-[var(--status-revision-fg)]"
+              }
+            >
+              {health.mysql.message}
+            </p>
           </div>
 
           {/* 4. Pengingat Cadangan Data Berkala */}

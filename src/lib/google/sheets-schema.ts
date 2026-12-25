@@ -62,6 +62,16 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
   Notifications: ["notif_id", "user_id", "doc_id", "pesan", "dibaca", "dibuat_pada"],
 } as const;
 
+/** Semua baris data sebuah tab tanpa header. Tanpa batas baris bawah karena log terbaru ada di bawah. */
+export function sheetDataRange(tabName: SheetTabName): string {
+  return `${tabName}!A2:Z`;
+}
+
+/** Seluruh isi sebuah tab termasuk header, tanpa batas baris bawah. */
+export function sheetFullRange(tabName: SheetTabName): string {
+  return `${tabName}!A1:Z`;
+}
+
 export function parseSheetBoolean(raw: string | undefined): boolean {
   if (!raw) {
     return false;

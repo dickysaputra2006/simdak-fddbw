@@ -19,6 +19,8 @@
     "db:seed": "node --import ./scripts/register-runtime.mjs scripts/db-seed.ts",
     "backup-sheets": "node --import ./scripts/register-runtime.mjs scripts/backup-sheets.ts",
     "restore-sheets": "node --import ./scripts/register-runtime.mjs scripts/restore-sheets.ts",
+    "backup-mysql": "node --import ./scripts/register-runtime.mjs scripts/backup-mysql.ts",
+    "restore-mysql": "node --import ./scripts/register-runtime.mjs scripts/restore-mysql.ts",
     "google:auth": "node --import ./scripts/register-runtime.mjs scripts/get-google-token.ts",
     "google:check": "node --import ./scripts/register-runtime.mjs scripts/test-google-connection.ts"
   },

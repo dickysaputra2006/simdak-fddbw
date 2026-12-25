@@ -13,9 +13,10 @@ export async function GET() {
   }
 
   const repo = getDocumentRepository();
-  const latestLogs = await repo.listAuditLogs(1);
-  const latest = latestLogs[0];
-  const marker = latest ? `${latest.logId}:${latest.waktu}` : "empty";
+  const logs = await repo.listAuditLogs(Number.MAX_SAFE_INTEGER);
+  const latest = logs[0];
+  // Jumlah log ikut dihitung karena log baru bisa bertanda waktu lebih lama daripada log terakhir.
+  const marker = latest ? `${latest.logId}:${latest.waktu}:${logs.length}` : "empty";
 
   return NextResponse.json(
     {

@@ -23,6 +23,7 @@ import type {
   Subkriteria,
   UploadedFile,
   UserProfile,
+  VerifiedDoc,
   VerificationSide,
 } from "@/lib/domain/types";
 
@@ -57,6 +58,19 @@ export class RepositoryValidationError extends Error {
 }
 
 /**
+ * Penulisan yang hasilnya belum pasti atau baru tersimpan sebagian. Pesannya menjelaskan keadaan data
+ * dan langkah berikutnya, sehingga aman ditampilkan kepada pengguna.
+ */
+export class RepositoryWriteError extends Error {
+  readonly statusCode = 503;
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "RepositoryWriteError";
+  }
+}
+
+/**
  * Antarmuka utama repositori dokumen dan administrasi akreditasi.
  * Seluruh lapisan UI dan API wajib mengakses data melalui antarmuka ini tanpa mengetahui
  * apakah sumber aktif adalah mock (CSV) atau Google Sheets + Drive.
@@ -73,6 +87,16 @@ export interface CreateDocumentInput {
   subkriteriaId: string;
   namaDokumen: string;
   deskripsi?: string;
+}
+
+/** Seluruh data transaksi tanpa batas jumlah, dengan log berurutan dari yang terlama. */
+export interface RepositoryBackupData {
+  docs: Doc[];
+  versions: DocVersion[];
+  notes: Note[];
+  users: UserProfile[];
+  auditLogs: AuditLogEntry[];
+  notifications: NotificationItem[];
 }
 
 export interface DocumentRepository {
@@ -97,18 +121,20 @@ export interface DocumentRepository {
     by: UserProfile,
     note: string | undefined,
     expectedRowVersion: number,
-  ): Promise<Doc>;
+  ): Promise<VerifiedDoc>;
   resetDocumentVerification(
     docId: string,
     by: UserProfile,
     side?: VerificationSide,
     reason?: string,
   ): Promise<Doc>;
+  /** `expectedRowVersion` hanya diperiksa pada mode "file", agar versi yang belum dilihat tidak terhapus. */
   deleteDocumentOrFile(
     docId: string,
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }>;
   addNote(docId: string, note: NewNote, by: UserProfile): Promise<Note>;
   stats(scope: { prodiId?: string; kriteriaId?: string }): Promise<Stats>;
@@ -119,6 +145,7 @@ export interface DocumentRepository {
   recordAuditLog(entry: Omit<AuditLogEntry, "logId" | "waktu">): Promise<void>;
   listNotifications(userId: string): Promise<NotificationItem[]>;
   markNotificationsRead(userId: string): Promise<void>;
+  exportBackupData(): Promise<RepositoryBackupData>;
   findUserByEmail(email: string): Promise<UserProfile | null>;
   downloadVersionFile(
     docId: string,

@@ -8,15 +8,16 @@ import {
   formatSheetBoolean,
   SHEET_HEADERS,
   SHEET_TAB_NAMES,
+  sheetFullRange,
   type SheetTabName,
 } from "@/lib/google/sheets-schema";
 import {
+  buildReplacementUpdates,
+  countExistingRows,
   setupSpreadsheetTabsAndHeaders,
-  type SheetRangeValues,
   type SheetsTransport,
 } from "@/lib/google/sheets-client";
 import type { DocumentRepository } from "@/lib/repository";
-import { DEMO_USERS } from "@/lib/domain/demo-users";
 
 export const BACKUP_SCHEMA_VERSION = "1.0.0";
 
@@ -59,12 +60,17 @@ export async function createSpreadsheetBackupSnapshot(
   createdBy: string,
   backoffOptions?: BackoffOptions,
 ): Promise<SpreadsheetBackupSnapshot> {
-  const ranges = SHEET_TAB_NAMES.map((name) => `${name}!A1:Z2000`);
+  const ranges = SHEET_TAB_NAMES.map(sheetFullRange);
   const raw = await withExponentialBackoff(() => transport.batchGetRanges(ranges), backoffOptions);
 
   const tabs = {} as BackupTabsPayload;
   for (const tabName of SHEET_TAB_NAMES) {
-    const existingRows = raw[tabName] ?? [];
+    const existingRows = raw[sheetFullRange(tabName)];
+    if (!existingRows) {
+      throw new Error(
+        `Data tab '${tabName}' tidak ditemukan di hasil baca Google Sheets. Cadangan dibatalkan.`,
+      );
+    }
     tabs[tabName] =
       existingRows.length > 0 ? existingRows.map((r) => [...r]) : [[...SHEET_HEADERS[tabName]]];
   }
@@ -88,42 +94,15 @@ export async function createRepositoryBackupSnapshot(
   repo: DocumentRepository,
   createdBy: string,
 ): Promise<SpreadsheetBackupSnapshot> {
-  const [instrumen, prodiList, subcriteria, auditLogs] = await Promise.all([
+  const { docs, versions, notes, users, auditLogs, notifications } = await repo.exportBackupData();
+  const [instrumen, prodiList, subcriteria] = await Promise.all([
     repo.getInstrumen(),
     repo.listProdi(),
     repo.listSubcriteria(),
-    repo.listAuditLogs(500),
   ]);
 
   const activeProdi = prodiList.find((p) => p.aktif) ?? prodiList[0];
   const criteria = activeProdi ? await repo.listCriteria(activeProdi.prodiId) : [];
-
-  const allDocs: import("@/lib/domain/types").Doc[] = [];
-  for (const prodi of prodiList) {
-    const page = await repo.listDocuments({
-      prodiId: prodi.prodiId,
-      page: 1,
-      pageSize: 1000,
-    });
-    allDocs.push(...page.items);
-  }
-
-  const allVersions: import("@/lib/domain/types").DocVersion[] = [];
-  const allNotes: import("@/lib/domain/types").Note[] = [];
-  for (const doc of allDocs) {
-    const detail = await repo.getDocument(doc.docId);
-    if (detail) {
-      allVersions.push(...detail.versions);
-      allNotes.push(...detail.notes);
-    }
-  }
-
-  const usersList = Object.values(DEMO_USERS);
-  const allNotifications: import("@/lib/domain/types").NotificationItem[] = [];
-  for (const u of usersList) {
-    const userNotifs = await repo.listNotifications(u.userId);
-    allNotifications.push(...userNotifs);
-  }
 
   const tabs: BackupTabsPayload = {
     Instrumen: [
@@ -144,6 +123,7 @@ export async function createRepositoryBackupSnapshot(
         p.nama,
         formatSheetBoolean(p.aktif),
         p.instrumenId,
+        p.driveFolderId ?? "",
       ]),
     ],
     Kriteria: [
@@ -156,7 +136,7 @@ export async function createRepositoryBackupSnapshot(
     ],
     Documents: [
       [...SHEET_HEADERS.Documents],
-      ...allDocs.map((d) => [
+      ...docs.map((d) => [
         d.docId,
         d.prodiId,
         d.kriteriaId,
@@ -172,7 +152,7 @@ export async function createRepositoryBackupSnapshot(
     ],
     Versions: [
       [...SHEET_HEADERS.Versions],
-      ...allVersions.map((v) => [
+      ...versions.map((v) => [
         v.versionId,
         v.docId,
         String(v.nomorVersi),
@@ -188,7 +168,7 @@ export async function createRepositoryBackupSnapshot(
     ],
     Notes: [
       [...SHEET_HEADERS.Notes],
-      ...allNotes.map((n) => [
+      ...notes.map((n) => [
         n.noteId,
         n.docId,
         n.versionId,
@@ -201,7 +181,7 @@ export async function createRepositoryBackupSnapshot(
     ],
     Users: [
       [...SHEET_HEADERS.Users],
-      ...usersList.map((u) => [
+      ...users.map((u) => [
         u.userId,
         u.email,
         u.nama,
@@ -225,7 +205,7 @@ export async function createRepositoryBackupSnapshot(
     ],
     Notifications: [
       [...SHEET_HEADERS.Notifications],
-      ...allNotifications.map((n) => [
+      ...notifications.map((n) => [
         n.notifId,
         n.userId,
         n.docId,
@@ -309,12 +289,10 @@ export async function restoreSpreadsheetFromBackupSnapshot(
     throw new Error(check.error ?? "Berkas cadangan tidak lolos verifikasi integritas.");
   }
 
+  const existingRows = await countExistingRows(transport, backoffOptions);
   await setupSpreadsheetTabsAndHeaders(transport, backoffOptions);
 
-  const updates: SheetRangeValues[] = SHEET_TAB_NAMES.map((tabName) => ({
-    range: `${tabName}!A1`,
-    values: snapshot.tabs[tabName].map((row) => [...row]),
-  }));
+  const updates = buildReplacementUpdates(snapshot.tabs, existingRows);
 
   await withExponentialBackoff(() => transport.batchUpdateRanges(updates), {
     ...backoffOptions,

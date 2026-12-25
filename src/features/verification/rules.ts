@@ -1,4 +1,5 @@
 import type {
+  Doc,
   DocStatus,
   Role,
   VerificationDecision,
@@ -47,6 +48,22 @@ export function computeStatusFromVotes(votes: readonly VerificationVote[]): DocS
   const pimpinanVote = votes.find((v) => v.sisi === "PIMPINAN")?.keputusan ?? null;
   const lpmVote = votes.find((v) => v.sisi === "LPM")?.keputusan ?? null;
   return computeTwoSidedStatus(pimpinanVote, lpmVote);
+}
+
+/**
+ * Menyaring suara yang sudah berlaku. Suara disimpan sebelum status dokumen dan memakai waktu yang
+ * sama dengan `diperbaruiPada` dokumen. Jadi, selama dokumen masih menunggu, suara yang lebih baru
+ * daripada dokumennya berasal dari penulisan status yang gagal atau belum sampai.
+ */
+export function selectEffectiveVotes(
+  doc: Pick<Doc, "status" | "diperbaruiPada">,
+  votes: readonly VerificationVote[],
+): VerificationVote[] {
+  const savedAt = Date.parse(doc.diperbaruiPada);
+  if (doc.status !== "MENUNGGU_VERIFIKASI" || Number.isNaN(savedAt)) {
+    return [...votes];
+  }
+  return votes.filter((vote) => !(Date.parse(vote.diperbaruiPada) > savedAt));
 }
 
 /**

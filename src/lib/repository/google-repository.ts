@@ -1,22 +1,37 @@
 import crypto from "node:crypto";
+import { listNotificationAccounts } from "@/features/documents/notification-recipients";
+import {
+  buildNoteNotifications,
+  buildVerificationNotifications,
+} from "@/features/documents/review-notifications";
 import { buildUploadNotifications } from "@/features/documents/upload-notifications";
 import { MOCK_KRITERIA_LIST, MOCK_SUBKRITERIA_LIST } from "@/lib/repository/mock/criteria-catalog";
 import {
   RepositoryConflictError,
   RepositoryValidationError,
+  RepositoryWriteError,
   type CreateDocumentInput,
   type DocumentListQuery,
   type DocumentRepository,
   type ProdiUpdateInput,
+  type RepositoryBackupData,
 } from "@/lib/repository";
+import { buildNextDocumentId } from "@/lib/repository/document-id";
+import { compareDocsByLatestUpdate, sortAuditLogsNewestFirst } from "@/lib/repository/ordering";
 import {
   applyTwoSidedVerificationVote,
   clearVotesForVersion,
+  discardDormantVotes,
+  findUnrecordedVote,
   getVotesForVersion,
   recordUploadHistory,
   recordVerificationHistory,
+  recordVoteHistory,
 } from "@/features/governance/store";
-import { withVerificationWrite } from "@/features/governance/verification-lock";
+import {
+  withDocumentCreation,
+  withVerificationWrite,
+} from "@/features/governance/verification-lock";
 import {
   listMasterCriteria,
   listMasterProdi,
@@ -54,13 +69,17 @@ import type {
   Subkriteria,
   UploadedFile,
   UserProfile,
+  VerificationFollowUp,
   VerificationSide,
+  VerificationVote,
+  VerifiedDoc,
 } from "@/lib/domain/types";
-import { computeStatusFromVotes } from "@/features/verification/rules";
+import { computeStatusFromVotes, selectEffectiveVotes } from "@/features/verification/rules";
 import { calculateCriteriaStats, calculateStats, filterDocsByScope } from "@/lib/stats";
 import {
   GOOGLE_WRITE_TIMEOUT_MS,
   GoogleNetworkError,
+  GoogleTimeoutError,
   isTransientNetworkError,
   withExponentialBackoff,
   type BackoffOptions,
@@ -72,7 +91,13 @@ import {
   GoogleApisDriveTransport,
   type DriveTransport,
 } from "@/lib/google/drive-client";
-import { formatSheetBoolean, parseSheetBoolean, SHEET_TAB_NAMES } from "@/lib/google/sheets-schema";
+import {
+  formatSheetBoolean,
+  parseSheetBoolean,
+  SHEET_TAB_NAMES,
+  sheetDataRange,
+  type SheetTabName,
+} from "@/lib/google/sheets-schema";
 import {
   GoogleApisSheetsTransport,
   type SheetRangeValues,
@@ -101,10 +126,62 @@ interface ParsedSheetsSnapshot {
   notifications: Array<{ item: NotificationItem; sheetRowNumber: number }>;
 }
 
-const NOTIFICATIONS_RANGE = "Notifications!A2:F";
+interface FollowUpStep {
+  part: VerificationFollowUp;
+  write: () => Promise<void>;
+  isSaved: (snap: ParsedSheetsSnapshot) => boolean;
+}
+
+const UNCONFIRMED_DECISION_MESSAGE =
+  "Layanan Google belum memastikan keputusan ini tersimpan. Tunggu sebentar, lalu kirim ulang keputusan yang sama dari jendela ini. Keputusan Anda tidak akan tercatat dua kali.";
+const UNCONFIRMED_ADMIN_MESSAGE =
+  "Layanan Google belum memastikan perubahan ini tersimpan. Muat ulang halaman dan periksa keadaan dokumen sebelum mencoba lagi.";
+const PARTIAL_RESET_MESSAGE =
+  "Status verifikasi sudah diatur ulang, tetapi suara lama, riwayat, atau log belum diperbarui seluruhnya. Muat ulang halaman, lalu ulangi bila suara lama masih tampil.";
+const PARTIAL_FILE_DELETE_MESSAGE =
+  "Berkas sudah dihapus, tetapi suara lama atau log belum diperbarui seluruhnya. Muat ulang halaman dan jangan ulangi penghapusan, karena versi sebelumnya akan ikut terhapus.";
+const PARTIAL_DOCUMENT_DELETE_MESSAGE =
+  "Dokumen sudah dihapus, tetapi suara lama atau log belum diperbarui seluruhnya. Muat ulang halaman untuk melihat daftar terbaru.";
+
+/** Menjalankan semua langkah lanjutan setelah data utama tersimpan, lalu melaporkan bila ada yang gagal. */
+async function completeAfterSave(
+  partialMessage: string,
+  steps: ReadonlyArray<() => Promise<unknown>>,
+): Promise<void> {
+  const results = await Promise.allSettled(steps.map((step) => step()));
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) {
+    throw new RepositoryWriteError(partialMessage, { cause: failure.reason });
+  }
+}
+
+function hasSavedDocument(snap: ParsedSheetsSnapshot, expected: Doc): boolean {
+  return snap.docs.some(
+    ({ doc }) =>
+      doc.docId === expected.docId &&
+      doc.rowVersion === expected.rowVersion &&
+      doc.status === expected.status &&
+      doc.currentVersionId === expected.currentVersionId &&
+      doc.diperbaruiPada === expected.diperbaruiPada,
+  );
+}
+
 const SNAPSHOT_CACHE_KEY = "sheets_full_snapshot";
 export const DEFAULT_GOOGLE_CACHE_TTL_MS = 45_000;
 const DEFAULT_STALE_FALLBACK_MAX_AGE_MS = 5 * 60_000;
+/** Koneksi ke Google sesekali macet; permintaan baru biasanya langsung dijawab. */
+const SNAPSHOT_TIMEOUT_RETRIES = 1;
+
+function toNotificationRow(item: NotificationItem): string[] {
+  return [
+    item.notifId,
+    item.userId,
+    item.docId,
+    item.pesan,
+    formatSheetBoolean(item.dibaca),
+    item.dibuatPada,
+  ];
+}
 
 export interface GoogleDocumentRepositoryOptions {
   config?: GoogleIntegrationConfig;
@@ -125,6 +202,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
   private readonly backoffOptions: BackoffOptions;
   private readonly orphanFiles: OrphanDriveFileRecord[] = [];
   private inFlightSnapshot: Promise<ParsedSheetsSnapshot> | null = null;
+  private cacheGeneration = 0;
   private lastGoodSnapshot: { value: ParsedSheetsSnapshot; savedAt: number } | null = null;
 
   constructor(options: GoogleDocumentRepositoryOptions = {}) {
@@ -147,6 +225,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
   }
 
   invalidateCache(): void {
+    this.cacheGeneration += 1;
     this.cache.invalidateAll();
     this.inFlightSnapshot = null;
     this.lastGoodSnapshot = null;
@@ -160,6 +239,61 @@ export class GoogleDocumentRepository implements DocumentRepository {
     };
   }
 
+  /** Cache dibuang walaupun penulisan gagal, karena datanya bisa saja sudah sampai di Google. */
+  private async appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void> {
+    try {
+      await withExponentialBackoff(
+        () => this.sheetsTransport.appendRows(tabName, rows),
+        this.writeBackoffOptions(false),
+      );
+    } finally {
+      this.invalidateCache();
+    }
+  }
+
+  /** Sama seperti `appendRows`: cache selalu dibuang, berhasil ataupun gagal. */
+  private async updateRanges(updates: readonly SheetRangeValues[]): Promise<void> {
+    try {
+      await withExponentialBackoff(
+        () => this.sheetsTransport.batchUpdateRanges(updates),
+        this.writeBackoffOptions(true),
+      );
+    } finally {
+      this.invalidateCache();
+    }
+  }
+
+  /**
+   * Menulis baris dokumen. Bila gagal, baris dibaca ulang lebih dulu: penulisan yang ternyata sudah
+   * sampai dianggap berhasil, dan yang belum pasti dilaporkan dengan `unconfirmedMessage`.
+   */
+  private async writeDocumentRows(
+    updates: readonly SheetRangeValues[],
+    isSaved: (snap: ParsedSheetsSnapshot) => boolean,
+    unconfirmedMessage: string,
+  ): Promise<void> {
+    try {
+      await this.updateRanges(updates);
+    } catch (writeErr) {
+      const saved = await this.loadSnapshot(true).then(isSaved, () => null);
+      if (saved) {
+        return;
+      }
+      // Setelah timeout, Google masih bisa menuliskan datanya belakangan.
+      if (saved === null || writeErr instanceof GoogleTimeoutError) {
+        throw new RepositoryWriteError(unconfirmedMessage, { cause: writeErr });
+      }
+      throw writeErr;
+    }
+  }
+
+  private async appendNotifications(items: readonly NotificationItem[]): Promise<void> {
+    if (items.length === 0) {
+      return;
+    }
+    await this.appendRows("Notifications", items.map(toNotificationRow));
+  }
+
   private async loadSnapshot(forceRefresh = false): Promise<ParsedSheetsSnapshot> {
     if (!forceRefresh) {
       const cached = this.cache.get<ParsedSheetsSnapshot>(SNAPSHOT_CACHE_KEY);
@@ -171,23 +305,27 @@ export class GoogleDocumentRepository implements DocumentRepository {
       }
     }
 
+    const startedGeneration = this.cacheGeneration;
     const fetchAndParse = async (): Promise<ParsedSheetsSnapshot> => {
       try {
-        const ranges = SHEET_TAB_NAMES.map((tab) =>
-          tab === "Notifications" ? NOTIFICATIONS_RANGE : `${tab}!A2:Z2000`,
-        );
+        const ranges = SHEET_TAB_NAMES.map(sheetDataRange);
         const rawMap = await withExponentialBackoff(
           () => this.sheetsTransport.batchGetRanges(ranges),
-          this.backoffOptions,
+          { timeoutRetries: SNAPSHOT_TIMEOUT_RETRIES, ...this.backoffOptions },
         );
         const snapshot = this.parseRawSnapshot(rawMap);
-        this.cache.set(SNAPSHOT_CACHE_KEY, snapshot);
-        this.lastGoodSnapshot = { value: snapshot, savedAt: Date.now() };
+        // Ada penulisan sejak baca ini dimulai: hasilnya mungkin usang, jangan disimpan.
+        if (startedGeneration === this.cacheGeneration) {
+          this.cache.set(SNAPSHOT_CACHE_KEY, snapshot);
+          this.lastGoodSnapshot = { value: snapshot, savedAt: Date.now() };
+        }
         return snapshot;
       } catch (err) {
         if (
           !forceRefresh &&
-          (err instanceof GoogleNetworkError || isTransientNetworkError(err)) &&
+          (err instanceof GoogleNetworkError ||
+            err instanceof GoogleTimeoutError ||
+            isTransientNetworkError(err)) &&
           this.lastGoodSnapshot &&
           Date.now() - this.lastGoodSnapshot.savedAt <= this.staleFallbackMaxAgeMs
         ) {
@@ -211,7 +349,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
   }
 
   private parseRawSnapshot(rawMap: Record<string, string[][]>): ParsedSheetsSnapshot {
-    const instrumenRows = rawMap["Instrumen!A2:Z2000"] ?? [];
+    const instrumenRows = rawMap[sheetDataRange("Instrumen")] ?? [];
     const firstInstrumen = instrumenRows[0];
     const instrumen: Instrumen = firstInstrumen
       ? {
@@ -224,7 +362,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         }
       : { ...DEFAULT_INSTRUMEN };
 
-    const prodiRows = rawMap["Prodi!A2:Z2000"] ?? [];
+    const prodiRows = rawMap[sheetDataRange("Prodi")] ?? [];
     const prodiList: Prodi[] =
       prodiRows.length > 0
         ? prodiRows
@@ -248,7 +386,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             })
         : INITIAL_PRODI_LIST.map((p) => ({ ...p }));
 
-    const kriteriaRows = rawMap["Kriteria!A2:Z2000"] ?? [];
+    const kriteriaRows = rawMap[sheetDataRange("Kriteria")] ?? [];
     const criteriaList: Kriteria[] =
       kriteriaRows.length > 0
         ? kriteriaRows
@@ -262,7 +400,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             }))
         : MOCK_KRITERIA_LIST.map((k) => ({ ...k }));
 
-    const subkriteriaRows = rawMap["Subkriteria!A2:Z2000"] ?? [];
+    const subkriteriaRows = rawMap[sheetDataRange("Subkriteria")] ?? [];
     const subcriteriaList: Subkriteria[] =
       subkriteriaRows.length > 0
         ? subkriteriaRows
@@ -275,7 +413,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             }))
         : MOCK_SUBKRITERIA_LIST.map((s) => ({ ...s }));
 
-    const docRows = rawMap["Documents!A2:Z2000"] ?? [];
+    const docRows = rawMap[sheetDataRange("Documents")] ?? [];
     const docs: Array<{ doc: Doc; sheetRowNumber: number }> = [];
     docRows.forEach((r, idx) => {
       if (!r[0]) {
@@ -299,7 +437,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       });
     });
 
-    const versionRows = rawMap["Versions!A2:Z2000"] ?? [];
+    const versionRows = rawMap[sheetDataRange("Versions")] ?? [];
     const versions: DocVersion[] = [];
     const versionRowNumberById = new Map<string, number>();
     versionRows.forEach((r, idx) => {
@@ -323,7 +461,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       });
     });
 
-    const noteRows = rawMap["Notes!A2:Z2000"] ?? [];
+    const noteRows = rawMap[sheetDataRange("Notes")] ?? [];
     const notes: Note[] = noteRows
       .filter((r) => Boolean(r[0]))
       .map((r) => ({
@@ -337,7 +475,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         dibuatPada: r[7] || "",
       }));
 
-    const userRows = rawMap["Users!A2:Z2000"] ?? [];
+    const userRows = rawMap[sheetDataRange("Users")] ?? [];
     const users: UserProfile[] =
       userRows.length > 0
         ? userRows
@@ -352,7 +490,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             }))
         : [];
 
-    const auditRows = rawMap["AuditLog!A2:Z2000"] ?? [];
+    const auditRows = rawMap[sheetDataRange("AuditLog")] ?? [];
     const auditLogs: AuditLogEntry[] = auditRows
       .filter((r) => Boolean(r[0]))
       .map((r) => ({
@@ -366,7 +504,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         sesudah: r[7] || "",
       }));
 
-    const notifRows = rawMap[NOTIFICATIONS_RANGE] ?? [];
+    const notifRows = rawMap[sheetDataRange("Notifications")] ?? [];
     const notifications: Array<{ item: NotificationItem; sheetRowNumber: number }> = [];
     notifRows.forEach((r, idx) => {
       if (!r[0]) {
@@ -451,13 +589,9 @@ export class GoogleDocumentRepository implements DocumentRepository {
       updated.instrumenId,
     ];
 
-    await withExponentialBackoff(
-      () =>
-        this.sheetsTransport.batchUpdateRanges([
-          { range: `Prodi!A${sheetRowNumber}:E${sheetRowNumber}`, values: [updatedRow] },
-        ]),
-      this.writeBackoffOptions(true),
-    );
+    await this.updateRanges([
+      { range: `Prodi!A${sheetRowNumber}:E${sheetRowNumber}`, values: [updatedRow] },
+    ]);
 
     const nowIso = new Date().toISOString();
     const auditRow: string[] = [
@@ -470,12 +604,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       `${current.nama} (aktif=${current.aktif}, instrumen=${current.instrumenId})`,
       `${updated.nama} (aktif=${updated.aktif}, instrumen=${updated.instrumenId})`,
     ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
-
-    this.invalidateCache();
+    await this.appendRows("AuditLog", [auditRow]);
     return { ...updated };
   }
 
@@ -590,7 +719,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       doc.currentVersionId ||
       (versions.length > 0 ? (versions[versions.length - 1]?.versionId ?? "") : "");
     const verifications = effectiveVersionId
-      ? await getVotesForVersion(doc.docId, effectiveVersionId)
+      ? selectEffectiveVotes(doc, await getVotesForVersion(doc.docId, effectiveVersionId))
       : [];
 
     return {
@@ -604,7 +733,11 @@ export class GoogleDocumentRepository implements DocumentRepository {
     };
   }
 
-  async createDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
+  createDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
+    return withDocumentCreation(input.prodiId, () => this.saveNewDocument(input, by));
+  }
+
+  private async saveNewDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
     const snap = await this.loadSnapshot(true);
     const prodiList = await this.listProdi();
     const prodi = prodiList.find(
@@ -641,14 +774,12 @@ export class GoogleDocumentRepository implements DocumentRepository {
       throw new RepositoryValidationError("Nama dokumen minimal 3 karakter.");
     }
 
-    const existingNums = snap.docs
-      .filter((entry) => entry.doc.prodiId.toUpperCase() === prodi.prodiId.toUpperCase())
-      .map((entry) => {
-        const match = /-(\d+)$/.exec(entry.doc.docId);
-        return match ? Number.parseInt(match[1] ?? "0", 10) : 0;
-      });
-    const nextNumber = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
-    const docId = `DOC-${prodi.prodiId.toUpperCase()}-${String(nextNumber).padStart(3, "0")}`;
+    const docId = buildNextDocumentId(prodi.prodiId, [
+      ...snap.docs.map((entry) => entry.doc.docId),
+      ...snap.versions.map((version) => version.docId),
+      ...snap.notes.map((note) => note.docId),
+      ...snap.auditLogs.map((log) => log.entitasId),
+    ]);
     const nowIso = new Date().toISOString();
 
     const newDoc: Doc = {
@@ -690,16 +821,8 @@ export class GoogleDocumentRepository implements DocumentRepository {
       `BELUM_DIUNGGAH (${newDoc.namaDokumen})`,
     ];
 
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("Documents", [docRow]),
-      this.writeBackoffOptions(false),
-    );
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
-
-    this.invalidateCache();
+    await this.appendRows("Documents", [docRow]);
+    await this.appendRows("AuditLog", [auditRow]);
     return newDoc;
   }
 
@@ -790,13 +913,16 @@ export class GoogleDocumentRepository implements DocumentRepository {
     const existingNotificationIds = new Set(snap.notifications.map(({ item }) => item.notifId));
     const notificationRows = notifications
       .filter((item) => !existingNotificationIds.has(item.notifId))
-      .map((item) => [item.notifId, item.userId, item.docId, item.pesan, "FALSE", item.dibuatPada]);
+      .map(toNotificationRow);
 
     const rawBytes =
       file.contentBytes ??
       new Uint8Array(
         Buffer.from(`%PDF-1.4\n% SIMDAK FDDBW ${versionId} (${file.ukuranByte} bytes)\n`, "utf8"),
       );
+
+    // Nomor versi dapat terpakai ulang setelah berkas dihapus; versi baru harus mulai tanpa suara.
+    await clearVotesForVersion(current.docId, versionId);
 
     // Unggah berkas ke folder subkriteria di Google Drive (resumable upload)
     const driveUpload = await this.driveService.uploadVersionResumable({
@@ -854,16 +980,9 @@ export class GoogleDocumentRepository implements DocumentRepository {
     // Catat versi berkas di Google Sheets; bila gagal setelah unggah Drive, tandai berkas yatim
     try {
       const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
-      await withExponentialBackoff(
-        () =>
-          this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
-        this.writeBackoffOptions(true),
-      );
+      await this.updateRanges([{ range: docRange, values: [updatedDocRow] }]);
 
-      await withExponentialBackoff(
-        () => this.sheetsTransport.appendRows("Versions", [newVersionRow]),
-        this.writeBackoffOptions(false),
-      );
+      await this.appendRows("Versions", [newVersionRow]);
 
       const trimmedReply = replyNote?.trim() ?? "";
       if (trimmedReply.length > 0) {
@@ -877,16 +996,10 @@ export class GoogleDocumentRepository implements DocumentRepository {
           trimmedReply,
           nowIso,
         ];
-        await withExponentialBackoff(
-          () => this.sheetsTransport.appendRows("Notes", [replyRow]),
-          this.writeBackoffOptions(false),
-        );
+        await this.appendRows("Notes", [replyRow]);
       }
 
-      await withExponentialBackoff(
-        () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-        this.writeBackoffOptions(false),
-      );
+      await this.appendRows("AuditLog", [auditRow]);
       await recordUploadHistory({
         docId: current.docId,
         prodiId: current.prodiId,
@@ -903,10 +1016,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         waktu: nowIso,
       });
       if (notificationRows.length > 0) {
-        await withExponentialBackoff(
-          () => this.sheetsTransport.appendRows("Notifications", notificationRows),
-          this.writeBackoffOptions(false),
-        );
+        await this.appendRows("Notifications", notificationRows);
       }
     } catch (sheetErr) {
       this.orphanFiles.push({
@@ -919,11 +1029,8 @@ export class GoogleDocumentRepository implements DocumentRepository {
             ? sheetErr.message
             : "Kegagalan penulisan Google Sheets pasca-unggah Drive.",
       });
-      this.invalidateCache();
       throw sheetErr;
     }
-
-    this.invalidateCache();
     return { ...updatedDoc };
   }
 
@@ -933,7 +1040,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     by: UserProfile,
     note: string | undefined,
     expectedRowVersion: number,
-  ): Promise<Doc> {
+  ): Promise<VerifiedDoc> {
     return withVerificationWrite(docId, () =>
       this.saveVerificationDecision(docId, action, by, note, expectedRowVersion),
     );
@@ -945,7 +1052,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     by: UserProfile,
     note: string | undefined,
     expectedRowVersion: number,
-  ): Promise<Doc> {
+  ): Promise<VerifiedDoc> {
     const snap = await this.loadSnapshot(true);
     const normalizedId = docId.trim().toUpperCase();
     const docEntry = snap.docs.find((entry) => entry.doc.docId.toUpperCase() === normalizedId);
@@ -954,21 +1061,33 @@ export class GoogleDocumentRepository implements DocumentRepository {
     }
 
     const current = docEntry.doc;
+    const accounts = await listNotificationAccounts(snap.users);
     if (current.rowVersion !== expectedRowVersion) {
-      throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
+      const unrecordedVote = await findUnrecordedVote({
+        doc: current,
+        action,
+        by,
+        expectedRowVersion,
+      });
+      if (!unrecordedVote) {
+        throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
+      }
+      return this.recordDecision({ doc: current, action, vote: unrecordedVote, by, accounts });
     }
 
+    const nowIso = new Date().toISOString();
     const voteOutcome = await applyTwoSidedVerificationVote({
       doc: current,
       action,
       by,
       note,
+      waktu: nowIso,
     });
     if (!voteOutcome.ok) {
       throw new RepositoryValidationError(voteOutcome.error);
     }
+    const { vote } = voteOutcome;
 
-    const nowIso = new Date().toISOString();
     const updatedDoc: Doc = {
       ...current,
       status: voteOutcome.nextStatus,
@@ -991,73 +1110,115 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
 
     const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
-    await withExponentialBackoff(
-      () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
-      this.writeBackoffOptions(true),
-    );
+    try {
+      await this.writeDocumentRows(
+        [{ range: docRange, values: [updatedDocRow] }],
+        (saved) => hasSavedDocument(saved, updatedDoc),
+        UNCONFIRMED_DECISION_MESSAGE,
+      );
+    } catch (err) {
+      // Hasil belum pasti: suara dibiarkan karena baru berlaku bila barisnya ternyata tertulis.
+      if (!(err instanceof RepositoryWriteError)) {
+        // Bila pembatalan ini juga gagal, suara tetap tidak berlaku dan dibuang pada percobaan ulang.
+        await clearVotesForVersion(vote.docId, vote.versionId, vote.sisi).catch(() => undefined);
+      }
+      throw err;
+    }
 
-    const trimmedNote = note?.trim() ?? "";
-    if (trimmedNote.length > 0) {
-      const noteRow: string[] = [
-        `NOTE-${crypto.randomUUID()}`,
-        current.docId,
-        voteOutcome.versionId,
-        by.nama,
-        by.role,
-        "VERIFIKASI",
-        trimmedNote,
-        nowIso,
-      ];
-      await withExponentialBackoff(
-        () => this.sheetsTransport.appendRows("Notes", [noteRow]),
-        this.writeBackoffOptions(false),
+    return this.recordDecision({ doc: updatedDoc, action, vote, by, accounts });
+  }
+
+  /**
+   * Mencatat catatan, log, notifikasi, dan riwayat setelah status tersimpan. Kegagalan di sini tidak
+   * membatalkan keputusan; bagian yang gagal dikembalikan lewat `failedFollowUps`.
+   */
+  private async recordDecision(params: {
+    doc: Doc;
+    action: StatusAction;
+    vote: VerificationVote;
+    by: UserProfile;
+    accounts: readonly UserProfile[];
+  }): Promise<VerifiedDoc> {
+    const { doc, action, vote, by, accounts } = params;
+    const waktu = vote.diperbaruiPada;
+    const noteId = `NOTE-${crypto.randomUUID()}`;
+    const logId = `LOG-${crypto.randomUUID()}`;
+    const statusBefore: DocStatus = "MENUNGGU_VERIFIKASI";
+    const notifications = buildVerificationNotifications({
+      doc,
+      sisi: vote.sisi,
+      by,
+      note: vote.catatan,
+      accounts,
+    });
+
+    const steps: FollowUpStep[] = [
+      {
+        part: "log",
+        write: () =>
+          this.appendRows("AuditLog", [
+            [
+              logId,
+              waktu,
+              by.userId,
+              `${action}_${vote.sisi}`,
+              "Documents",
+              doc.docId,
+              statusBefore,
+              doc.status,
+            ],
+          ]),
+        isSaved: (snap) => snap.auditLogs.some((log) => log.logId === logId),
+      },
+      {
+        part: "notifikasi",
+        write: () => this.appendNotifications(notifications),
+        isSaved: (snap) =>
+          notifications.every(({ notifId }) =>
+            snap.notifications.some(({ item }) => item.notifId === notifId),
+          ),
+      },
+    ];
+    if (vote.catatan) {
+      steps.unshift({
+        part: "catatan",
+        write: () =>
+          this.appendRows("Notes", [
+            [
+              noteId,
+              doc.docId,
+              vote.versionId,
+              by.nama,
+              by.role,
+              "VERIFIKASI",
+              vote.catatan,
+              waktu,
+            ],
+          ]),
+        isSaved: (snap) => snap.notes.some((note) => note.noteId === noteId),
+      });
+    }
+
+    const results = await Promise.allSettled(steps.map((step) => step.write()));
+    const unconfirmedSteps = steps.filter((_, index) => results[index]?.status === "rejected");
+    const failedFollowUps: VerificationFollowUp[] = [];
+    if (unconfirmedSteps.length > 0) {
+      const saved = await this.loadSnapshot(true).catch(() => null);
+      failedFollowUps.push(
+        ...unconfirmedSteps
+          .filter((step) => !saved || !step.isSaved(saved))
+          .map((step) => step.part),
       );
     }
 
-    const auditRow: string[] = [
-      `LOG-${crypto.randomUUID()}`,
-      nowIso,
-      by.userId,
-      `${action}_${voteOutcome.sisi}`,
-      "Documents",
-      current.docId,
-      current.status,
-      updatedDoc.status,
-    ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
+    // Riwayat dicatat terakhir: keberadaannya menandai bahwa keputusan ini selesai diproses.
+    try {
+      await recordVoteHistory(doc, vote);
+    } catch {
+      failedFollowUps.push("riwayat");
+    }
 
-    const notifMessage =
-      updatedDoc.status === "DISETUJUI"
-        ? `Dokumen ${current.docId} (${current.namaDokumen}) telah disetujui kedua pihak (Pimpinan dan LPM).`
-        : updatedDoc.status === "PERLU_REVISI"
-          ? `Dokumen ${current.docId} (${current.namaDokumen}) memerlukan revisi (${by.nama}): ${trimmedNote}`
-          : `Pihak ${voteOutcome.sisi === "PIMPINAN" ? "Pimpinan" : "LPM"} menyetujui ${current.docId}; menunggu pihak ${voteOutcome.sisi === "PIMPINAN" ? "LPM" : "Pimpinan"}.`;
-
-    const recipientUserId =
-      updatedDoc.status === "MENUNGGU_VERIFIKASI"
-        ? voteOutcome.sisi === "PIMPINAN"
-          ? DEMO_USERS.LPM.userId
-          : DEMO_USERS.DEKAN.userId
-        : DEMO_USERS.OPERATOR_PRODI.userId;
-
-    const notifRow: string[] = [
-      `NOTIF-${crypto.randomUUID()}`,
-      recipientUserId,
-      current.docId,
-      notifMessage,
-      "FALSE",
-      nowIso,
-    ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-      this.writeBackoffOptions(false),
-    );
-
-    this.invalidateCache();
-    return { ...updatedDoc };
+    return failedFollowUps.length > 0 ? { ...doc, failedFollowUps } : { ...doc };
   }
 
   resetDocumentVerification(
@@ -1102,8 +1263,8 @@ export class GoogleDocumentRepository implements DocumentRepository {
       );
     }
 
-    await clearVotesForVersion(current.docId, targetVersionId, side);
-    const remainingVotes = await getVotesForVersion(current.docId, targetVersionId);
+    const currentVotes = await discardDormantVotes(current, targetVersionId);
+    const remainingVotes = side ? currentVotes.filter((vote) => vote.sisi !== side) : [];
     const nextStatus = computeStatusFromVotes(remainingVotes);
     const nowIso = new Date().toISOString();
 
@@ -1129,24 +1290,13 @@ export class GoogleDocumentRepository implements DocumentRepository {
     ];
 
     const docRange = `Documents!A${docEntry.sheetRowNumber}:K${docEntry.sheetRowNumber}`;
-    await withExponentialBackoff(
-      () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [updatedDocRow] }]),
-      this.writeBackoffOptions(true),
+    await this.writeDocumentRows(
+      [{ range: docRange, values: [updatedDocRow] }],
+      (saved) => hasSavedDocument(saved, updatedDoc),
+      UNCONFIRMED_ADMIN_MESSAGE,
     );
 
-    await recordVerificationHistory({
-      docId: current.docId,
-      prodiId: current.prodiId,
-      versionId: targetVersionId,
-      sisi: side ?? "SEMUA",
-      userId: by.userId,
-      userNama: by.nama,
-      userRole: by.role,
-      keputusan: "RESET_ADMIN",
-      catatan: noteText,
-      waktu: nowIso,
-    });
-
+    // Suara baru dihapus setelah status tersimpan, supaya kegagalan menulis tidak menghilangkannya.
     const auditRow: string[] = [
       `LOG-${crypto.randomUUID()}`,
       nowIso,
@@ -1157,20 +1307,45 @@ export class GoogleDocumentRepository implements DocumentRepository {
       current.status,
       updatedDoc.status,
     ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
+    await completeAfterSave(PARTIAL_RESET_MESSAGE, [
+      () => clearVotesForVersion(current.docId, targetVersionId, side),
+      () =>
+        recordVerificationHistory({
+          docId: current.docId,
+          prodiId: current.prodiId,
+          versionId: targetVersionId,
+          sisi: side ?? "SEMUA",
+          userId: by.userId,
+          userNama: by.nama,
+          userRole: by.role,
+          keputusan: "RESET_ADMIN",
+          catatan: noteText,
+          waktu: nowIso,
+        }),
+      () => this.appendRows("AuditLog", [auditRow]),
+    ]);
 
-    this.invalidateCache();
     return { ...updatedDoc };
   }
 
-  async deleteDocumentOrFile(
+  deleteDocumentOrFile(
     docId: string,
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
+  ): Promise<{ deleted: boolean; doc: Doc | null }> {
+    return withVerificationWrite(docId, () =>
+      this.removeDocumentOrFile(docId, mode, by, reason, expectedRowVersion),
+    );
+  }
+
+  private async removeDocumentOrFile(
+    docId: string,
+    mode: "file" | "document",
+    by: UserProfile,
+    reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }> {
     assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
 
@@ -1187,13 +1362,11 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     if (mode === "document") {
       const emptyRow = new Array<string>(11).fill("");
-      await withExponentialBackoff(
-        () => this.sheetsTransport.batchUpdateRanges([{ range: docRange, values: [emptyRow] }]),
-        this.writeBackoffOptions(true),
+      await this.writeDocumentRows(
+        [{ range: docRange, values: [emptyRow] }],
+        (saved) => !saved.docs.some(({ doc }) => doc.docId === current.docId),
+        UNCONFIRMED_ADMIN_MESSAGE,
       );
-      if (current.currentVersionId) {
-        await clearVotesForVersion(current.docId, current.currentVersionId);
-      }
 
       const auditRow: string[] = [
         `LOG-${crypto.randomUUID()}`,
@@ -1205,15 +1378,16 @@ export class GoogleDocumentRepository implements DocumentRepository {
         `${current.status} (${current.versiTerkini})`,
         reason?.trim() ? `DIHAPUS (${reason.trim()})` : "DIHAPUS",
       ];
-      await withExponentialBackoff(
-        () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-        this.writeBackoffOptions(false),
-      );
-
-      this.invalidateCache();
+      await completeAfterSave(PARTIAL_DOCUMENT_DELETE_MESSAGE, [
+        () => clearVotesForVersion(current.docId, current.currentVersionId),
+        () => this.appendRows("AuditLog", [auditRow]),
+      ]);
       return { deleted: true, doc: null };
     }
 
+    if (expectedRowVersion !== undefined && expectedRowVersion !== current.rowVersion) {
+      throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
+    }
     const versions = snap.versions
       .filter((v) => v.docId === current.docId)
       .sort((a, b) => a.nomorVersi - b.nomorVersi);
@@ -1222,8 +1396,6 @@ export class GoogleDocumentRepository implements DocumentRepository {
     }
 
     const removed = versions.pop()!;
-    await clearVotesForVersion(current.docId, removed.versionId);
-
     const prevVersion = versions[versions.length - 1];
     let updatedDoc: Doc;
     if (prevVersion) {
@@ -1270,9 +1442,10 @@ export class GoogleDocumentRepository implements DocumentRepository {
       });
     }
 
-    await withExponentialBackoff(
-      () => this.sheetsTransport.batchUpdateRanges(batchRanges),
-      this.writeBackoffOptions(true),
+    await this.writeDocumentRows(
+      batchRanges,
+      (saved) => hasSavedDocument(saved, updatedDoc),
+      UNCONFIRMED_ADMIN_MESSAGE,
     );
 
     const auditRow: string[] = [
@@ -1285,12 +1458,11 @@ export class GoogleDocumentRepository implements DocumentRepository {
       `${current.status} (${removed.versionId})`,
       `${updatedDoc.status} (${updatedDoc.versiTerkini})`,
     ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
-
-    this.invalidateCache();
+    // Suara baru dihapus setelah berkas terhapus, supaya kegagalan menulis tidak menghilangkannya.
+    await completeAfterSave(PARTIAL_FILE_DELETE_MESSAGE, [
+      () => clearVotesForVersion(current.docId, removed.versionId),
+      () => this.appendRows("AuditLog", [auditRow]),
+    ]);
     return { deleted: true, doc: { ...updatedDoc } };
   }
 
@@ -1342,32 +1514,16 @@ export class GoogleDocumentRepository implements DocumentRepository {
       trimmed.slice(0, 80),
     ];
 
-    const recipientUserId =
-      by.role === "OPERATOR_PRODI" ? DEMO_USERS.DEKAN.userId : DEMO_USERS.OPERATOR_PRODI.userId;
+    const notifications = buildNoteNotifications({
+      doc: current,
+      note: created,
+      by,
+      accounts: await listNotificationAccounts(snap.users),
+    });
 
-    const notifRow: string[] = [
-      `NOTIF-${crypto.randomUUID()}`,
-      recipientUserId,
-      current.docId,
-      `Catatan baru dari ${by.nama} pada ${current.docId}: ${trimmed.slice(0, 80)}`,
-      "FALSE",
-      nowIso,
-    ];
-
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("Notes", [noteRow]),
-      this.writeBackoffOptions(false),
-    );
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-      this.writeBackoffOptions(false),
-    );
-
-    this.invalidateCache();
+    await this.appendRows("Notes", [noteRow]);
+    await this.appendRows("AuditLog", [auditRow]);
+    await this.appendNotifications(notifications);
     return { ...created };
   }
 
@@ -1399,21 +1555,27 @@ export class GoogleDocumentRepository implements DocumentRepository {
     const prodiDocs = filterDocsByScope(docs, { prodiId }).filter(
       (d) => d.status !== "BELUM_DIUNGGAH",
     );
-    return prodiDocs.slice(0, limit).map((item) => ({ ...item }));
+    return prodiDocs
+      .sort(compareDocsByLatestUpdate)
+      .slice(0, limit)
+      .map((item) => ({ ...item }));
   }
 
   async listRecentActivity(prodiId: string, limit = 10): Promise<AuditLogEntry[]> {
     const snap = await this.loadSnapshot();
     const prefix = `DOC-${prodiId.toUpperCase()}-`;
-    return snap.auditLogs
-      .filter((entry) => entry.entitasId.startsWith(prefix))
+    return sortAuditLogsNewestFirst(
+      snap.auditLogs.filter((entry) => entry.entitasId.startsWith(prefix)),
+    )
       .slice(0, limit)
       .map((entry) => ({ ...entry }));
   }
 
   async listAuditLogs(limit = 50): Promise<AuditLogEntry[]> {
     const snap = await this.loadSnapshot();
-    return snap.auditLogs.slice(0, limit).map((entry) => ({ ...entry }));
+    return sortAuditLogsNewestFirst(snap.auditLogs)
+      .slice(0, limit)
+      .map((entry) => ({ ...entry }));
   }
 
   async recordAuditLog(entry: Omit<AuditLogEntry, "logId" | "waktu">): Promise<void> {
@@ -1427,11 +1589,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       entry.sebelum,
       entry.sesudah,
     ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
-      this.writeBackoffOptions(false),
-    );
-    this.invalidateCache();
+    await this.appendRows("AuditLog", [auditRow]);
   }
 
   async listNotifications(userId: string): Promise<NotificationItem[]> {
@@ -1449,14 +1607,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     for (const entry of snap.notifications) {
       if (entry.item.userId === userId && !entry.item.dibaca) {
-        const updatedRow: string[] = [
-          entry.item.notifId,
-          entry.item.userId,
-          entry.item.docId,
-          entry.item.pesan,
-          formatSheetBoolean(true),
-          entry.item.dibuatPada,
-        ];
+        const updatedRow = toNotificationRow({ ...entry.item, dibaca: true });
         updates.push({
           range: `Notifications!A${entry.sheetRowNumber}:F${entry.sheetRowNumber}`,
           values: [updatedRow],
@@ -1465,12 +1616,20 @@ export class GoogleDocumentRepository implements DocumentRepository {
     }
 
     if (updates.length > 0) {
-      await withExponentialBackoff(
-        () => this.sheetsTransport.batchUpdateRanges(updates),
-        this.writeBackoffOptions(true),
-      );
-      this.invalidateCache();
+      await this.updateRanges(updates);
     }
+  }
+
+  async exportBackupData(): Promise<RepositoryBackupData> {
+    const snap = await this.loadSnapshot(true);
+    return {
+      docs: snap.docs.map(({ doc }) => ({ ...doc })),
+      versions: snap.versions.map((version) => ({ ...version })),
+      notes: snap.notes.map((note) => ({ ...note })),
+      users: snap.users.map((user) => ({ ...user })),
+      auditLogs: snap.auditLogs.map((log) => ({ ...log })),
+      notifications: snap.notifications.map(({ item }) => ({ ...item })),
+    };
   }
 
   async findUserByEmail(email: string): Promise<UserProfile | null> {

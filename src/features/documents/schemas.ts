@@ -16,6 +16,7 @@ export const createNoteSchema = z.object({
 export const deleteDocumentBodySchema = z.object({
   mode: z.enum(["file", "document"]).optional(),
   reason: z.string().optional(),
+  expectedRowVersion: z.number().int().nonnegative().optional(),
 });
 
 export const searchDocumentsQuerySchema = z.object({

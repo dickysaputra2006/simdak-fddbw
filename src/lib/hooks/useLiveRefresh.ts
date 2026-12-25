@@ -21,9 +21,15 @@ export function useLiveRefresh(enabled: boolean, onRefreshed?: () => void): Live
   const markerRef = useRef<string | null>(null);
   const lastCheckAtRef = useRef<number>(0);
   const refreshTimerRef = useRef<number | null>(null);
+  const onRefreshedRef = useRef(onRefreshed);
 
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
   const [justRefreshed, setJustRefreshed] = useState(false);
+
+  // Disimpan di ref agar render ulang tidak mengulang pencatatan penanda awal dan melewatkan perubahan.
+  useEffect(() => {
+    onRefreshedRef.current = onRefreshed;
+  }, [onRefreshed]);
 
   const checkForChanges = useCallback(async () => {
     if (!enabled) {
@@ -60,7 +66,7 @@ export function useLiveRefresh(enabled: boolean, onRefreshed?: () => void): Live
         setLastUpdatedLabel(formatDateTimeWib(data.checkedAt ?? new Date().toISOString()));
         setJustRefreshed(true);
         router.refresh();
-        onRefreshed?.();
+        onRefreshedRef.current?.();
 
         if (refreshTimerRef.current !== null) {
           window.clearTimeout(refreshTimerRef.current);
@@ -72,7 +78,7 @@ export function useLiveRefresh(enabled: boolean, onRefreshed?: () => void): Live
     } catch {
       // Abaikan gangguan jaringan sesaat saat memeriksa perubahan latar.
     }
-  }, [enabled, onRefreshed, router]);
+  }, [enabled, router]);
 
   useEffect(() => {
     if (!enabled) {

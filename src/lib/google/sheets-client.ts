@@ -11,6 +11,7 @@ import {
   formatSheetBoolean,
   SHEET_HEADERS,
   SHEET_TAB_NAMES,
+  sheetDataRange,
   type SheetTabName,
 } from "./sheets-schema";
 
@@ -30,6 +31,7 @@ export interface SheetsTransport {
 export class GoogleApisSheetsTransport implements SheetsTransport {
   private readonly config: GoogleIntegrationConfig;
   private sheetsClient: ReturnType<typeof google.sheets> | null = null;
+  private sheetIdsRequest: Promise<Map<string, number>> | null = null;
 
   constructor(config: GoogleIntegrationConfig) {
     this.config = config;
@@ -84,7 +86,11 @@ export class GoogleApisSheetsTransport implements SheetsTransport {
 
     ranges.forEach((requestedRange, idx) => {
       const vr = valueRanges[idx];
-      const rawRows = (vr?.values ?? []) as unknown[][];
+      if (!vr) {
+        // Biarkan kuncinya kosong agar pemanggil dapat membedakan rentang hilang dari tab kosong.
+        return;
+      }
+      const rawRows = (vr.values ?? []) as unknown[][];
       output[requestedRange] = rawRows.map((row) =>
         row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))),
       );
@@ -110,20 +116,69 @@ export class GoogleApisSheetsTransport implements SheetsTransport {
     });
   }
 
+  /**
+   * Menambah baris di bawah baris berisi terakhir. Sengaja tidak memakai `values.append`: metode itu
+   * menyisipkan baris di celah kosong pertama dan menggeser baris di bawahnya, sehingga penulisan lain
+   * yang memakai nomor baris bisa menimpa dokumen yang salah.
+   */
   async appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void> {
     if (rows.length === 0) {
       return;
     }
+    const sheetId = await this.getSheetId(tabName);
     const sheets = this.getSheetsClient();
-    await sheets.spreadsheets.values.append({
+    try {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: this.config.spreadsheetId,
+        requestBody: {
+          requests: [
+            {
+              appendCells: {
+                sheetId,
+                fields: "userEnteredValue",
+                rows: rows.map((row) => ({
+                  values: row.map((cell) =>
+                    cell === "" ? {} : { userEnteredValue: { stringValue: cell } },
+                  ),
+                })),
+              },
+            },
+          ],
+        },
+      });
+    } catch (err) {
+      // ID tab bisa berubah bila tabnya dibuat ulang; cari lagi pada penambahan berikutnya.
+      this.sheetIdsRequest = null;
+      throw err;
+    }
+  }
+
+  private async getSheetId(tabName: SheetTabName): Promise<number> {
+    this.sheetIdsRequest ??= withExponentialBackoff(() => this.fetchSheetIds());
+    try {
+      const sheetId = (await this.sheetIdsRequest).get(tabName);
+      if (sheetId === undefined) {
+        throw new Error(`Tab '${tabName}' tidak ditemukan di spreadsheet.`);
+      }
+      return sheetId;
+    } catch (err) {
+      this.sheetIdsRequest = null;
+      throw err;
+    }
+  }
+
+  private async fetchSheetIds(): Promise<Map<string, number>> {
+    const res = await this.getSheetsClient().spreadsheets.get({
       spreadsheetId: this.config.spreadsheetId,
-      range: `${tabName}!A1`,
-      valueInputOption: "RAW",
-      insertDataOption: "INSERT_ROWS",
-      requestBody: {
-        values: rows.map((r) => [...r]),
-      },
+      fields: "sheets.properties(sheetId,title)",
     });
+    const sheetIds = new Map<string, number>();
+    for (const { properties } of res.data.sheets ?? []) {
+      if (properties?.title && typeof properties.sheetId === "number") {
+        sheetIds.set(properties.title, properties.sheetId);
+      }
+    }
+    return sheetIds;
   }
 }
 
@@ -157,6 +212,55 @@ export async function setupSpreadsheetTabsAndHeaders(
 
 export interface SeedSpreadsheetOptions {
   extraUsers?: readonly UserProfile[];
+  /** Mengganti seluruh isi lama. Tanpa ini, spreadsheet yang sudah berisi data ditolak. */
+  replaceExisting?: boolean;
+}
+
+/** Jumlah baris data (tanpa header) yang sudah ada pada setiap tab. */
+export async function countExistingRows(
+  transport: SheetsTransport,
+  backoffOptions?: BackoffOptions,
+): Promise<Map<SheetTabName, number>> {
+  const existingNames = new Set(
+    await withExponentialBackoff(() => transport.listTabNames(), backoffOptions),
+  );
+  const tabs = SHEET_TAB_NAMES.filter((tab) => existingNames.has(tab));
+  if (tabs.length === 0) {
+    return new Map();
+  }
+  const rows = await withExponentialBackoff(
+    () => transport.batchGetRanges(tabs.map(sheetDataRange)),
+    backoffOptions,
+  );
+  return new Map(
+    tabs.map((tab) => {
+      const tabRows = rows[sheetDataRange(tab)];
+      if (!tabRows) {
+        throw new Error(`Isi tab '${tab}' tidak dapat dibaca, sehingga proses dibatalkan.`);
+      }
+      return [tab, tabRows.length];
+    }),
+  );
+}
+
+/**
+ * Menyusun penulisan yang mengganti seluruh isi setiap tab. `rowsByTab` memuat header. Sel yang kosong dan
+ * sisa baris lama ikut dikosongkan dalam permintaan yang sama, sehingga isi lama dan baru tidak bercampur.
+ */
+export function buildReplacementUpdates(
+  rowsByTab: Readonly<Record<SheetTabName, readonly string[][]>>,
+  existingRows: ReadonlyMap<SheetTabName, number>,
+): SheetRangeValues[] {
+  return SHEET_TAB_NAMES.map((tab) => {
+    const rows = rowsByTab[tab];
+    const rowCount = Math.max(rows.length, (existingRows.get(tab) ?? 0) + 1);
+    const values = Array.from({ length: rowCount }, (_, rowIndex) => {
+      const row = rows[rowIndex] ?? [];
+      const columnCount = Math.max(row.length, SHEET_HEADERS[tab].length);
+      return Array.from({ length: columnCount }, (_, column) => row[column] ?? "");
+    });
+    return { range: `${tab}!A1`, values };
+  });
 }
 
 /**
@@ -173,6 +277,15 @@ export async function seedSpreadsheetFromParsedSeed(
   notesCount: number;
   usersCount: number;
 }> {
+  const existingRows = await countExistingRows(transport, backoffOptions);
+  const filledTabs = [...existingRows].filter(([, count]) => count > 0);
+  if (filledTabs.length > 0 && !options?.replaceExisting) {
+    const summary = filledTabs.map(([tab, count]) => `${tab} (${count} baris)`).join(", ");
+    throw new Error(
+      `Spreadsheet sudah berisi data: ${summary}. Tidak ada yang diubah. Buat cadangan dengan 'pnpm backup-sheets', lalu jalankan ulang dengan --reset bila seluruh isinya memang ingin diganti.`,
+    );
+  }
+
   await setupSpreadsheetTabsAndHeaders(transport, backoffOptions);
 
   const instrumenRows: string[][] = [
@@ -316,22 +429,20 @@ export async function seedSpreadsheetFromParsedSeed(
           ],
         ];
 
-  await withExponentialBackoff(
-    () =>
-      transport.batchUpdateRanges([
-        { range: "Instrumen!A1", values: instrumenRows },
-        { range: "Prodi!A1", values: prodiRows },
-        { range: "Kriteria!A1", values: kriteriaRows },
-        { range: "Subkriteria!A1", values: subkriteriaRows },
-        { range: "Documents!A1", values: documentRows },
-        { range: "Versions!A1", values: versionRows },
-        { range: "Notes!A1", values: noteRows },
-        { range: "Users!A1", values: userRows },
-        { range: "AuditLog!A1", values: auditRows },
-        { range: "Notifications!A1", values: notifRows },
-      ]),
-    backoffOptions,
-  );
+  const seedRows: Record<SheetTabName, string[][]> = {
+    Instrumen: instrumenRows,
+    Prodi: prodiRows,
+    Kriteria: kriteriaRows,
+    Subkriteria: subkriteriaRows,
+    Documents: documentRows,
+    Versions: versionRows,
+    Notes: noteRows,
+    Users: userRows,
+    AuditLog: auditRows,
+    Notifications: notifRows,
+  };
+  const updates = buildReplacementUpdates(seedRows, existingRows);
+  await withExponentialBackoff(() => transport.batchUpdateRanges(updates), backoffOptions);
 
   return {
     documentsCount: parsed.docs.length,
