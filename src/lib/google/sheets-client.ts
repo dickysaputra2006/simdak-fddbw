@@ -84,7 +84,11 @@ export class GoogleApisSheetsTransport implements SheetsTransport {
 
     ranges.forEach((requestedRange, idx) => {
       const vr = valueRanges[idx];
-      const rawRows = (vr?.values ?? []) as unknown[][];
+      if (!vr) {
+        // Biarkan kuncinya kosong agar pemanggil dapat membedakan rentang hilang dari tab kosong.
+        return;
+      }
+      const rawRows = (vr.values ?? []) as unknown[][];
       output[requestedRange] = rawRows.map((row) =>
         row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))),
       );

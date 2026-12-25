@@ -75,6 +75,16 @@ export interface CreateDocumentInput {
   deskripsi?: string;
 }
 
+/** Seluruh data transaksi tanpa batas jumlah, dengan log berurutan dari yang terlama. */
+export interface RepositoryBackupData {
+  docs: Doc[];
+  versions: DocVersion[];
+  notes: Note[];
+  users: UserProfile[];
+  auditLogs: AuditLogEntry[];
+  notifications: NotificationItem[];
+}
+
 export interface DocumentRepository {
   getInstrumen(instrumenId?: string): Promise<Instrumen>;
   listProdi(): Promise<Prodi[]>;
@@ -119,6 +129,7 @@ export interface DocumentRepository {
   recordAuditLog(entry: Omit<AuditLogEntry, "logId" | "waktu">): Promise<void>;
   listNotifications(userId: string): Promise<NotificationItem[]>;
   markNotificationsRead(userId: string): Promise<void>;
+  exportBackupData(): Promise<RepositoryBackupData>;
   findUserByEmail(email: string): Promise<UserProfile | null>;
   downloadVersionFile(
     docId: string,

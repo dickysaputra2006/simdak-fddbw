@@ -1,4 +1,9 @@
 import crypto from "node:crypto";
+import { listNotificationAccounts } from "@/features/documents/notification-recipients";
+import {
+  buildNoteNotifications,
+  buildVerificationNotifications,
+} from "@/features/documents/review-notifications";
 import { buildUploadNotifications } from "@/features/documents/upload-notifications";
 import { MOCK_KRITERIA_LIST, MOCK_SUBKRITERIA_LIST } from "@/lib/repository/mock/criteria-catalog";
 import {
@@ -8,7 +13,10 @@ import {
   type DocumentListQuery,
   type DocumentRepository,
   type ProdiUpdateInput,
+  type RepositoryBackupData,
 } from "@/lib/repository";
+import { buildNextDocumentId } from "@/lib/repository/document-id";
+import { compareDocsByLatestUpdate, sortAuditLogsNewestFirst } from "@/lib/repository/ordering";
 import {
   applyTwoSidedVerificationVote,
   clearVotesForVersion,
@@ -16,7 +24,10 @@ import {
   recordUploadHistory,
   recordVerificationHistory,
 } from "@/features/governance/store";
-import { withVerificationWrite } from "@/features/governance/verification-lock";
+import {
+  withDocumentCreation,
+  withVerificationWrite,
+} from "@/features/governance/verification-lock";
 import {
   listMasterCriteria,
   listMasterProdi,
@@ -72,7 +83,12 @@ import {
   GoogleApisDriveTransport,
   type DriveTransport,
 } from "@/lib/google/drive-client";
-import { formatSheetBoolean, parseSheetBoolean, SHEET_TAB_NAMES } from "@/lib/google/sheets-schema";
+import {
+  formatSheetBoolean,
+  parseSheetBoolean,
+  SHEET_TAB_NAMES,
+  sheetDataRange,
+} from "@/lib/google/sheets-schema";
 import {
   GoogleApisSheetsTransport,
   type SheetRangeValues,
@@ -101,10 +117,20 @@ interface ParsedSheetsSnapshot {
   notifications: Array<{ item: NotificationItem; sheetRowNumber: number }>;
 }
 
-const NOTIFICATIONS_RANGE = "Notifications!A2:F";
 const SNAPSHOT_CACHE_KEY = "sheets_full_snapshot";
 export const DEFAULT_GOOGLE_CACHE_TTL_MS = 45_000;
 const DEFAULT_STALE_FALLBACK_MAX_AGE_MS = 5 * 60_000;
+
+function toNotificationRow(item: NotificationItem): string[] {
+  return [
+    item.notifId,
+    item.userId,
+    item.docId,
+    item.pesan,
+    formatSheetBoolean(item.dibaca),
+    item.dibuatPada,
+  ];
+}
 
 export interface GoogleDocumentRepositoryOptions {
   config?: GoogleIntegrationConfig;
@@ -125,6 +151,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
   private readonly backoffOptions: BackoffOptions;
   private readonly orphanFiles: OrphanDriveFileRecord[] = [];
   private inFlightSnapshot: Promise<ParsedSheetsSnapshot> | null = null;
+  private cacheGeneration = 0;
   private lastGoodSnapshot: { value: ParsedSheetsSnapshot; savedAt: number } | null = null;
 
   constructor(options: GoogleDocumentRepositoryOptions = {}) {
@@ -147,6 +174,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
   }
 
   invalidateCache(): void {
+    this.cacheGeneration += 1;
     this.cache.invalidateAll();
     this.inFlightSnapshot = null;
     this.lastGoodSnapshot = null;
@@ -160,6 +188,16 @@ export class GoogleDocumentRepository implements DocumentRepository {
     };
   }
 
+  private async appendNotifications(items: readonly NotificationItem[]): Promise<void> {
+    if (items.length === 0) {
+      return;
+    }
+    await withExponentialBackoff(
+      () => this.sheetsTransport.appendRows("Notifications", items.map(toNotificationRow)),
+      this.writeBackoffOptions(false),
+    );
+  }
+
   private async loadSnapshot(forceRefresh = false): Promise<ParsedSheetsSnapshot> {
     if (!forceRefresh) {
       const cached = this.cache.get<ParsedSheetsSnapshot>(SNAPSHOT_CACHE_KEY);
@@ -171,18 +209,20 @@ export class GoogleDocumentRepository implements DocumentRepository {
       }
     }
 
+    const startedGeneration = this.cacheGeneration;
     const fetchAndParse = async (): Promise<ParsedSheetsSnapshot> => {
       try {
-        const ranges = SHEET_TAB_NAMES.map((tab) =>
-          tab === "Notifications" ? NOTIFICATIONS_RANGE : `${tab}!A2:Z2000`,
-        );
+        const ranges = SHEET_TAB_NAMES.map(sheetDataRange);
         const rawMap = await withExponentialBackoff(
           () => this.sheetsTransport.batchGetRanges(ranges),
           this.backoffOptions,
         );
         const snapshot = this.parseRawSnapshot(rawMap);
-        this.cache.set(SNAPSHOT_CACHE_KEY, snapshot);
-        this.lastGoodSnapshot = { value: snapshot, savedAt: Date.now() };
+        // Ada penulisan sejak baca ini dimulai: hasilnya mungkin usang, jangan disimpan.
+        if (startedGeneration === this.cacheGeneration) {
+          this.cache.set(SNAPSHOT_CACHE_KEY, snapshot);
+          this.lastGoodSnapshot = { value: snapshot, savedAt: Date.now() };
+        }
         return snapshot;
       } catch (err) {
         if (
@@ -211,7 +251,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
   }
 
   private parseRawSnapshot(rawMap: Record<string, string[][]>): ParsedSheetsSnapshot {
-    const instrumenRows = rawMap["Instrumen!A2:Z2000"] ?? [];
+    const instrumenRows = rawMap[sheetDataRange("Instrumen")] ?? [];
     const firstInstrumen = instrumenRows[0];
     const instrumen: Instrumen = firstInstrumen
       ? {
@@ -224,7 +264,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         }
       : { ...DEFAULT_INSTRUMEN };
 
-    const prodiRows = rawMap["Prodi!A2:Z2000"] ?? [];
+    const prodiRows = rawMap[sheetDataRange("Prodi")] ?? [];
     const prodiList: Prodi[] =
       prodiRows.length > 0
         ? prodiRows
@@ -248,7 +288,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             })
         : INITIAL_PRODI_LIST.map((p) => ({ ...p }));
 
-    const kriteriaRows = rawMap["Kriteria!A2:Z2000"] ?? [];
+    const kriteriaRows = rawMap[sheetDataRange("Kriteria")] ?? [];
     const criteriaList: Kriteria[] =
       kriteriaRows.length > 0
         ? kriteriaRows
@@ -262,7 +302,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             }))
         : MOCK_KRITERIA_LIST.map((k) => ({ ...k }));
 
-    const subkriteriaRows = rawMap["Subkriteria!A2:Z2000"] ?? [];
+    const subkriteriaRows = rawMap[sheetDataRange("Subkriteria")] ?? [];
     const subcriteriaList: Subkriteria[] =
       subkriteriaRows.length > 0
         ? subkriteriaRows
@@ -275,7 +315,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             }))
         : MOCK_SUBKRITERIA_LIST.map((s) => ({ ...s }));
 
-    const docRows = rawMap["Documents!A2:Z2000"] ?? [];
+    const docRows = rawMap[sheetDataRange("Documents")] ?? [];
     const docs: Array<{ doc: Doc; sheetRowNumber: number }> = [];
     docRows.forEach((r, idx) => {
       if (!r[0]) {
@@ -299,7 +339,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       });
     });
 
-    const versionRows = rawMap["Versions!A2:Z2000"] ?? [];
+    const versionRows = rawMap[sheetDataRange("Versions")] ?? [];
     const versions: DocVersion[] = [];
     const versionRowNumberById = new Map<string, number>();
     versionRows.forEach((r, idx) => {
@@ -323,7 +363,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       });
     });
 
-    const noteRows = rawMap["Notes!A2:Z2000"] ?? [];
+    const noteRows = rawMap[sheetDataRange("Notes")] ?? [];
     const notes: Note[] = noteRows
       .filter((r) => Boolean(r[0]))
       .map((r) => ({
@@ -337,7 +377,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         dibuatPada: r[7] || "",
       }));
 
-    const userRows = rawMap["Users!A2:Z2000"] ?? [];
+    const userRows = rawMap[sheetDataRange("Users")] ?? [];
     const users: UserProfile[] =
       userRows.length > 0
         ? userRows
@@ -352,7 +392,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
             }))
         : [];
 
-    const auditRows = rawMap["AuditLog!A2:Z2000"] ?? [];
+    const auditRows = rawMap[sheetDataRange("AuditLog")] ?? [];
     const auditLogs: AuditLogEntry[] = auditRows
       .filter((r) => Boolean(r[0]))
       .map((r) => ({
@@ -366,7 +406,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         sesudah: r[7] || "",
       }));
 
-    const notifRows = rawMap[NOTIFICATIONS_RANGE] ?? [];
+    const notifRows = rawMap[sheetDataRange("Notifications")] ?? [];
     const notifications: Array<{ item: NotificationItem; sheetRowNumber: number }> = [];
     notifRows.forEach((r, idx) => {
       if (!r[0]) {
@@ -604,7 +644,11 @@ export class GoogleDocumentRepository implements DocumentRepository {
     };
   }
 
-  async createDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
+  createDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
+    return withDocumentCreation(input.prodiId, () => this.saveNewDocument(input, by));
+  }
+
+  private async saveNewDocument(input: CreateDocumentInput, by: UserProfile): Promise<Doc> {
     const snap = await this.loadSnapshot(true);
     const prodiList = await this.listProdi();
     const prodi = prodiList.find(
@@ -641,14 +685,12 @@ export class GoogleDocumentRepository implements DocumentRepository {
       throw new RepositoryValidationError("Nama dokumen minimal 3 karakter.");
     }
 
-    const existingNums = snap.docs
-      .filter((entry) => entry.doc.prodiId.toUpperCase() === prodi.prodiId.toUpperCase())
-      .map((entry) => {
-        const match = /-(\d+)$/.exec(entry.doc.docId);
-        return match ? Number.parseInt(match[1] ?? "0", 10) : 0;
-      });
-    const nextNumber = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
-    const docId = `DOC-${prodi.prodiId.toUpperCase()}-${String(nextNumber).padStart(3, "0")}`;
+    const docId = buildNextDocumentId(prodi.prodiId, [
+      ...snap.docs.map((entry) => entry.doc.docId),
+      ...snap.versions.map((version) => version.docId),
+      ...snap.notes.map((note) => note.docId),
+      ...snap.auditLogs.map((log) => log.entitasId),
+    ]);
     const nowIso = new Date().toISOString();
 
     const newDoc: Doc = {
@@ -790,7 +832,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     const existingNotificationIds = new Set(snap.notifications.map(({ item }) => item.notifId));
     const notificationRows = notifications
       .filter((item) => !existingNotificationIds.has(item.notifId))
-      .map((item) => [item.notifId, item.userId, item.docId, item.pesan, "FALSE", item.dibuatPada]);
+      .map(toNotificationRow);
 
     const rawBytes =
       file.contentBytes ??
@@ -958,6 +1000,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
     }
 
+    const accounts = await listNotificationAccounts(snap.users);
     const voteOutcome = await applyTwoSidedVerificationVote({
       doc: current,
       action,
@@ -1029,31 +1072,14 @@ export class GoogleDocumentRepository implements DocumentRepository {
       this.writeBackoffOptions(false),
     );
 
-    const notifMessage =
-      updatedDoc.status === "DISETUJUI"
-        ? `Dokumen ${current.docId} (${current.namaDokumen}) telah disetujui kedua pihak (Pimpinan dan LPM).`
-        : updatedDoc.status === "PERLU_REVISI"
-          ? `Dokumen ${current.docId} (${current.namaDokumen}) memerlukan revisi (${by.nama}): ${trimmedNote}`
-          : `Pihak ${voteOutcome.sisi === "PIMPINAN" ? "Pimpinan" : "LPM"} menyetujui ${current.docId}; menunggu pihak ${voteOutcome.sisi === "PIMPINAN" ? "LPM" : "Pimpinan"}.`;
-
-    const recipientUserId =
-      updatedDoc.status === "MENUNGGU_VERIFIKASI"
-        ? voteOutcome.sisi === "PIMPINAN"
-          ? DEMO_USERS.LPM.userId
-          : DEMO_USERS.DEKAN.userId
-        : DEMO_USERS.OPERATOR_PRODI.userId;
-
-    const notifRow: string[] = [
-      `NOTIF-${crypto.randomUUID()}`,
-      recipientUserId,
-      current.docId,
-      notifMessage,
-      "FALSE",
-      nowIso,
-    ];
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-      this.writeBackoffOptions(false),
+    await this.appendNotifications(
+      buildVerificationNotifications({
+        doc: updatedDoc,
+        sisi: voteOutcome.sisi,
+        by,
+        note,
+        accounts,
+      }),
     );
 
     this.invalidateCache();
@@ -1342,17 +1368,12 @@ export class GoogleDocumentRepository implements DocumentRepository {
       trimmed.slice(0, 80),
     ];
 
-    const recipientUserId =
-      by.role === "OPERATOR_PRODI" ? DEMO_USERS.DEKAN.userId : DEMO_USERS.OPERATOR_PRODI.userId;
-
-    const notifRow: string[] = [
-      `NOTIF-${crypto.randomUUID()}`,
-      recipientUserId,
-      current.docId,
-      `Catatan baru dari ${by.nama} pada ${current.docId}: ${trimmed.slice(0, 80)}`,
-      "FALSE",
-      nowIso,
-    ];
+    const notifications = buildNoteNotifications({
+      doc: current,
+      note: created,
+      by,
+      accounts: await listNotificationAccounts(snap.users),
+    });
 
     await withExponentialBackoff(
       () => this.sheetsTransport.appendRows("Notes", [noteRow]),
@@ -1362,10 +1383,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
       () => this.sheetsTransport.appendRows("AuditLog", [auditRow]),
       this.writeBackoffOptions(false),
     );
-    await withExponentialBackoff(
-      () => this.sheetsTransport.appendRows("Notifications", [notifRow]),
-      this.writeBackoffOptions(false),
-    );
+    await this.appendNotifications(notifications);
 
     this.invalidateCache();
     return { ...created };
@@ -1399,21 +1417,27 @@ export class GoogleDocumentRepository implements DocumentRepository {
     const prodiDocs = filterDocsByScope(docs, { prodiId }).filter(
       (d) => d.status !== "BELUM_DIUNGGAH",
     );
-    return prodiDocs.slice(0, limit).map((item) => ({ ...item }));
+    return prodiDocs
+      .sort(compareDocsByLatestUpdate)
+      .slice(0, limit)
+      .map((item) => ({ ...item }));
   }
 
   async listRecentActivity(prodiId: string, limit = 10): Promise<AuditLogEntry[]> {
     const snap = await this.loadSnapshot();
     const prefix = `DOC-${prodiId.toUpperCase()}-`;
-    return snap.auditLogs
-      .filter((entry) => entry.entitasId.startsWith(prefix))
+    return sortAuditLogsNewestFirst(
+      snap.auditLogs.filter((entry) => entry.entitasId.startsWith(prefix)),
+    )
       .slice(0, limit)
       .map((entry) => ({ ...entry }));
   }
 
   async listAuditLogs(limit = 50): Promise<AuditLogEntry[]> {
     const snap = await this.loadSnapshot();
-    return snap.auditLogs.slice(0, limit).map((entry) => ({ ...entry }));
+    return sortAuditLogsNewestFirst(snap.auditLogs)
+      .slice(0, limit)
+      .map((entry) => ({ ...entry }));
   }
 
   async recordAuditLog(entry: Omit<AuditLogEntry, "logId" | "waktu">): Promise<void> {
@@ -1449,14 +1473,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
 
     for (const entry of snap.notifications) {
       if (entry.item.userId === userId && !entry.item.dibaca) {
-        const updatedRow: string[] = [
-          entry.item.notifId,
-          entry.item.userId,
-          entry.item.docId,
-          entry.item.pesan,
-          formatSheetBoolean(true),
-          entry.item.dibuatPada,
-        ];
+        const updatedRow = toNotificationRow({ ...entry.item, dibaca: true });
         updates.push({
           range: `Notifications!A${entry.sheetRowNumber}:F${entry.sheetRowNumber}`,
           values: [updatedRow],
@@ -1471,6 +1488,18 @@ export class GoogleDocumentRepository implements DocumentRepository {
       );
       this.invalidateCache();
     }
+  }
+
+  async exportBackupData(): Promise<RepositoryBackupData> {
+    const snap = await this.loadSnapshot(true);
+    return {
+      docs: snap.docs.map(({ doc }) => ({ ...doc })),
+      versions: snap.versions.map((version) => ({ ...version })),
+      notes: snap.notes.map((note) => ({ ...note })),
+      users: snap.users.map((user) => ({ ...user })),
+      auditLogs: snap.auditLogs.map((log) => ({ ...log })),
+      notifications: snap.notifications.map(({ item }) => ({ ...item })),
+    };
   }
 
   async findUserByEmail(email: string): Promise<UserProfile | null> {

@@ -171,7 +171,7 @@ export function RekapClient({
                       {STRINGS_ID.rekapPage.accreditationProgressTitle}
                     </span>
                     <span
-                      className="text-sm font-bold tabular-nums text-[var(--brand-800)] dark:text-[#6ee7b7]"
+                      className="text-sm font-bold tabular-nums text-[var(--brand-fg)]"
                       data-testid="rekap-progress-pct"
                     >
                       {stats.progresPersetujuan}%
@@ -199,7 +199,7 @@ export function RekapClient({
                     href={exportReportHref}
                     download
                     data-testid="export-report-btn"
-                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--brand-800)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-800)] transition-colors hover:bg-[var(--brand-100)] dark:border-[#6ee7b7] dark:text-[#6ee7b7]"
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--brand-fg)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--brand-fg)] transition-colors hover:bg-[var(--brand-100)]"
                   >
                     <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
@@ -288,7 +288,7 @@ export function RekapClient({
                           className="hover:bg-[var(--surface-subtle)]/50"
                         >
                           <th scope="row" className="px-3 py-2.5 font-semibold text-[var(--text)]">
-                            <span className="font-bold text-[var(--brand-800)] dark:text-[#6ee7b7]">
+                            <span className="font-bold text-[var(--brand-fg)]">
                               {item.kriteria.kriteriaId}
                             </span>{" "}
                             — {item.kriteria.nama}
@@ -296,7 +296,7 @@ export function RekapClient({
                           <td className="px-2.5 py-2.5 text-right tabular-nums">
                             {formatInteger(item.stats.kebutuhan)}
                           </td>
-                          <td className="px-2.5 py-2.5 text-right font-semibold text-[#065f46] tabular-nums dark:text-[#6ee7b7]">
+                          <td className="px-2.5 py-2.5 text-right font-semibold text-[var(--brand-fg)] tabular-nums">
                             {formatInteger(item.stats.disetujui)}
                           </td>
                           <td className="px-2.5 py-2.5 text-right tabular-nums">

@@ -4,8 +4,6 @@ import {
   restoreSpreadsheetFromBackupSnapshot,
   verifyBackupSnapshotIntegrity,
 } from "@/features/settings/backup";
-import type { SheetTabName } from "@/lib/google/sheets-schema";
-import type { SheetRangeValues, SheetsTransport } from "@/lib/google/sheets-client";
 import { computeSha256Hex } from "@/lib/google/drive-client";
 import {
   MockDocumentRepository,
@@ -21,49 +19,7 @@ import {
   extractClientRateLimitKey,
   SlidingWindowRateLimiter,
 } from "@/lib/security/rate-limit";
-
-class TestSheetsTransport implements SheetsTransport {
-  readonly tabs = new Map<string, string[][]>();
-
-  async listTabNames(): Promise<string[]> {
-    return Array.from(this.tabs.keys());
-  }
-
-  async createTabs(tabNames: readonly string[]): Promise<void> {
-    for (const name of tabNames) {
-      if (!this.tabs.has(name)) {
-        this.tabs.set(name, []);
-      }
-    }
-  }
-
-  async batchGetRanges(ranges: readonly string[]): Promise<Record<string, string[][]>> {
-    const out: Record<string, string[][]> = {};
-    for (const r of ranges) {
-      const tabName = r.split("!")[0] ?? r;
-      out[tabName] = (this.tabs.get(tabName) ?? []).map((row) => [...row]);
-    }
-    return out;
-  }
-
-  async batchUpdateRanges(updates: readonly SheetRangeValues[]): Promise<void> {
-    for (const u of updates) {
-      const tabName = u.range.split("!")[0] ?? u.range;
-      this.tabs.set(
-        tabName,
-        u.values.map((row) => [...row]),
-      );
-    }
-  }
-
-  async appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void> {
-    const current = this.tabs.get(tabName) ?? [];
-    for (const row of rows) {
-      current.push([...row]);
-    }
-    this.tabs.set(tabName, current);
-  }
-}
+import { FakeSheetsTransport } from "./fake-google-transports";
 
 describe("Tahap 5 — Penguatan Keamanan, Cadangan Spreadsheet, dan Kesiapan 5 Prodi", () => {
   it("membatasi laju permintaan (rate limit) dengan jendela geser dan mengembalikan Retry-After", () => {
@@ -195,7 +151,7 @@ describe("Tahap 5 — Penguatan Keamanan, Cadangan Spreadsheet, dan Kesiapan 5 P
     expect(tamperedCheck.error).toContain("Checksum SHA-256");
 
     // Pulihkan snapshot sah ke SheetsTransport kosong
-    const targetTransport = new TestSheetsTransport();
+    const targetTransport = new FakeSheetsTransport();
     const restoreResult = await restoreSpreadsheetFromBackupSnapshot(targetTransport, snapshot);
     expect(restoreResult.restoredTabs).toHaveLength(10);
     expect(targetTransport.tabs.get("Documents")).toHaveLength(251); // 1 header + 250 dokumen
