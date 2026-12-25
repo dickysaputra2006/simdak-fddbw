@@ -770,7 +770,16 @@ export class MockDocumentRepository implements DocumentRepository {
     return { ...doc };
   }
 
-  async deleteDocumentOrFile(
+  deleteDocumentOrFile(
+    docId: string,
+    mode: "file" | "document",
+    by: UserProfile,
+    reason?: string,
+  ): Promise<{ deleted: boolean; doc: Doc | null }> {
+    return withVerificationWrite(docId, () => this.removeDocumentOrFile(docId, mode, by, reason));
+  }
+
+  private async removeDocumentOrFile(
     docId: string,
     mode: "file" | "document",
     by: UserProfile,
