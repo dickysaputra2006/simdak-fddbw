@@ -30,6 +30,7 @@ export interface SheetsTransport {
 export class GoogleApisSheetsTransport implements SheetsTransport {
   private readonly config: GoogleIntegrationConfig;
   private sheetsClient: ReturnType<typeof google.sheets> | null = null;
+  private sheetIdsRequest: Promise<Map<string, number>> | null = null;
 
   constructor(config: GoogleIntegrationConfig) {
     this.config = config;
@@ -114,20 +115,69 @@ export class GoogleApisSheetsTransport implements SheetsTransport {
     });
   }
 
+  /**
+   * Menambah baris di bawah baris berisi terakhir. Sengaja tidak memakai `values.append`: metode itu
+   * menyisipkan baris di celah kosong pertama dan menggeser baris di bawahnya, sehingga penulisan lain
+   * yang memakai nomor baris bisa menimpa dokumen yang salah.
+   */
   async appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void> {
     if (rows.length === 0) {
       return;
     }
+    const sheetId = await this.getSheetId(tabName);
     const sheets = this.getSheetsClient();
-    await sheets.spreadsheets.values.append({
+    try {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: this.config.spreadsheetId,
+        requestBody: {
+          requests: [
+            {
+              appendCells: {
+                sheetId,
+                fields: "userEnteredValue",
+                rows: rows.map((row) => ({
+                  values: row.map((cell) =>
+                    cell === "" ? {} : { userEnteredValue: { stringValue: cell } },
+                  ),
+                })),
+              },
+            },
+          ],
+        },
+      });
+    } catch (err) {
+      // ID tab bisa berubah bila tabnya dibuat ulang; cari lagi pada penambahan berikutnya.
+      this.sheetIdsRequest = null;
+      throw err;
+    }
+  }
+
+  private async getSheetId(tabName: SheetTabName): Promise<number> {
+    this.sheetIdsRequest ??= withExponentialBackoff(() => this.fetchSheetIds());
+    try {
+      const sheetId = (await this.sheetIdsRequest).get(tabName);
+      if (sheetId === undefined) {
+        throw new Error(`Tab '${tabName}' tidak ditemukan di spreadsheet.`);
+      }
+      return sheetId;
+    } catch (err) {
+      this.sheetIdsRequest = null;
+      throw err;
+    }
+  }
+
+  private async fetchSheetIds(): Promise<Map<string, number>> {
+    const res = await this.getSheetsClient().spreadsheets.get({
       spreadsheetId: this.config.spreadsheetId,
-      range: `${tabName}!A1`,
-      valueInputOption: "RAW",
-      insertDataOption: "INSERT_ROWS",
-      requestBody: {
-        values: rows.map((r) => [...r]),
-      },
+      fields: "sheets.properties(sheetId,title)",
     });
+    const sheetIds = new Map<string, number>();
+    for (const { properties } of res.data.sheets ?? []) {
+      if (properties?.title && typeof properties.sheetId === "number") {
+        sheetIds.set(properties.title, properties.sheetId);
+      }
+    }
+    return sheetIds;
   }
 }
 
