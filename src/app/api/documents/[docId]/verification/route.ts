@@ -3,7 +3,11 @@ import { resetVerificationSchema } from "@/features/verification/schemas";
 import { requireApiAuth } from "@/lib/authz/api-guard";
 import { AuthorizationError } from "@/lib/authz/authorize";
 import { GoogleQuotaError } from "@/lib/google/backoff";
-import { getDocumentRepository, RepositoryValidationError } from "@/lib/repository";
+import {
+  getDocumentRepository,
+  RepositoryValidationError,
+  RepositoryWriteError,
+} from "@/lib/repository";
 import { enforceFetchMetadataIsolation } from "@/lib/security/headers";
 import { enforceRateLimitResponse } from "@/lib/security/rate-limit";
 
@@ -58,6 +62,9 @@ export async function DELETE(request: Request, context: RouteContext) {
     }
     if (err instanceof RepositoryValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    if (err instanceof RepositoryWriteError) {
+      return NextResponse.json({ error: err.message }, { status: err.statusCode });
     }
     if (err instanceof GoogleQuotaError) {
       return NextResponse.json({ error: err.message }, { status: 429 });

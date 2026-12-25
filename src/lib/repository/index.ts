@@ -23,6 +23,7 @@ import type {
   Subkriteria,
   UploadedFile,
   UserProfile,
+  VerifiedDoc,
   VerificationSide,
 } from "@/lib/domain/types";
 
@@ -53,6 +54,19 @@ export class RepositoryValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "RepositoryValidationError";
+  }
+}
+
+/**
+ * Penulisan yang hasilnya belum pasti atau baru tersimpan sebagian. Pesannya menjelaskan keadaan data
+ * dan langkah berikutnya, sehingga aman ditampilkan kepada pengguna.
+ */
+export class RepositoryWriteError extends Error {
+  readonly statusCode = 503;
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "RepositoryWriteError";
   }
 }
 
@@ -107,7 +121,7 @@ export interface DocumentRepository {
     by: UserProfile,
     note: string | undefined,
     expectedRowVersion: number,
-  ): Promise<Doc>;
+  ): Promise<VerifiedDoc>;
   resetDocumentVerification(
     docId: string,
     by: UserProfile,

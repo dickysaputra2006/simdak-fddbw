@@ -50,6 +50,19 @@ export interface HeldRead {
 }
 
 /**
+ * Cara sebuah penulisan gagal:
+ * - `rejected`: Google menolak, tidak ada yang tertulis.
+ * - `timeout-landed`: datanya tertulis, tetapi jawabannya tidak pernah sampai.
+ * - `timeout-lost`: jawaban tidak sampai dan datanya belum tertulis (lihat `land`).
+ */
+export type WriteFault = "rejected" | "timeout-landed" | "timeout-lost";
+
+export interface FailedWrite {
+  /** Menuliskan data yang tertahan, seperti permintaan yang baru diproses Google setelah timeout. */
+  land: () => void;
+}
+
+/**
  * Transport Sheets palsu yang meniru perilaku GoogleApisSheetsTransport:
  * kunci hasil = rentang yang diminta, batas baris pada rentang dipatuhi, dan baris baru masuk di bawah.
  */
@@ -57,6 +70,49 @@ export class FakeSheetsTransport implements SheetsTransport {
   readonly tabs = new Map<string, string[][]>();
   networkDown = false;
   private heldRead: { onStarted: () => void; released: Promise<void> } | null = null;
+  private readonly plannedFaults: Array<{
+    tabName: string;
+    fault: WriteFault;
+    thenOffline: boolean;
+    failed: FailedWrite;
+  }> = [];
+
+  /** Menggagalkan penulisan berikutnya ke sebuah tab; `thenOffline` memutus jaringan sesudahnya. */
+  failNextWrite(
+    tabName: SheetTabName,
+    fault: WriteFault,
+    options: { thenOffline?: boolean } = {},
+  ): FailedWrite {
+    const failed: FailedWrite = { land: () => {} };
+    this.plannedFaults.push({
+      tabName,
+      fault,
+      thenOffline: options.thenOffline ?? false,
+      failed,
+    });
+    return failed;
+  }
+
+  private async write(tabName: string, apply: () => void): Promise<void> {
+    this.assertOnline();
+    const index = this.plannedFaults.findIndex((planned) => planned.tabName === tabName);
+    if (index < 0) {
+      apply();
+      return;
+    }
+    const [planned] = this.plannedFaults.splice(index, 1);
+    this.networkDown = planned!.thenOffline;
+    if (planned!.fault === "rejected") {
+      throw Object.assign(new Error("Backend Error"), { status: 500 });
+    }
+    if (planned!.fault === "timeout-landed") {
+      apply();
+    } else {
+      planned!.failed.land = apply;
+    }
+    // Jawaban tidak pernah datang; batas waktu pemanggil yang mengakhirinya.
+    await new Promise<never>(() => {});
+  }
 
   /** Menahan pembacaan berikutnya: datanya diambil sekarang, tetapi baru dikembalikan saat dilepas. */
   holdNextRead(): HeldRead {
@@ -117,7 +173,14 @@ export class FakeSheetsTransport implements SheetsTransport {
   }
 
   async batchUpdateRanges(updates: readonly SheetRangeValues[]): Promise<void> {
-    this.assertOnline();
+    const firstRange = updates[0]?.range;
+    if (!firstRange) {
+      return;
+    }
+    await this.write(parseA1Range(firstRange).tabName, () => this.applyUpdates(updates));
+  }
+
+  private applyUpdates(updates: readonly SheetRangeValues[]): void {
     for (const update of updates) {
       const { tabName, startRow, startColumn } = parseA1Range(update.range);
       const rows = this.tabs.get(tabName) ?? [];
@@ -136,9 +199,10 @@ export class FakeSheetsTransport implements SheetsTransport {
   }
 
   async appendRows(tabName: SheetTabName, rows: readonly string[][]): Promise<void> {
-    this.assertOnline();
-    const existing = trimTrailingEmptyRows(this.tabs.get(tabName) ?? []);
-    this.tabs.set(tabName, [...existing, ...rows.map((row) => [...row])]);
+    await this.write(tabName, () => {
+      const existing = trimTrailingEmptyRows(this.tabs.get(tabName) ?? []);
+      this.tabs.set(tabName, [...existing, ...rows.map((row) => [...row])]);
+    });
   }
 }
 

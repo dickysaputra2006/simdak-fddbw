@@ -24,6 +24,7 @@ import {
   getVotesForVersion,
   recordUploadHistory,
   recordVerificationHistory,
+  recordVoteHistory,
   resetMockGovernanceStore,
 } from "@/features/governance/store";
 import { withVerificationWrite } from "@/features/governance/verification-lock";
@@ -642,29 +643,31 @@ export class MockDocumentRepository implements DocumentRepository {
     }
 
     const accounts = await listNotificationAccounts(listDemoModeAccounts());
+    const nowIso = new Date().toISOString();
     const voteOutcome = await applyTwoSidedVerificationVote({
       doc,
       action,
       by,
       note,
+      waktu: nowIso,
     });
     if (!voteOutcome.ok) {
       throw new RepositoryValidationError(voteOutcome.error);
     }
 
-    const nextStatus = voteOutcome.nextStatus;
+    const { nextStatus, vote } = voteOutcome;
     const prevStatus = doc.status;
-    const nowIso = new Date().toISOString();
     doc.status = nextStatus;
     doc.diperbaruiPada = nowIso;
     doc.rowVersion += 1;
+    await recordVoteHistory(doc, vote);
 
     if (note && note.trim().length > 0) {
       const notes = state.notesByDocId.get(doc.docId) ?? [];
       notes.push({
         noteId: `NOTE-${doc.docId}-${notes.length + 1}`,
         docId: doc.docId,
-        versionId: voteOutcome.versionId,
+        versionId: vote.versionId,
         penulis: by.nama,
         peranPenulis: by.role,
         jenis: "VERIFIKASI",
@@ -678,7 +681,7 @@ export class MockDocumentRepository implements DocumentRepository {
       logId: `LOG-${doc.docId}-${action}-${Date.now()}`,
       waktu: nowIso,
       userId: by.userId,
-      aksi: `${action}_${voteOutcome.sisi}`,
+      aksi: `${action}_${vote.sisi}`,
       entitas: "Documents",
       entitasId: doc.docId,
       sebelum: prevStatus,
@@ -686,7 +689,7 @@ export class MockDocumentRepository implements DocumentRepository {
     });
 
     state.notifications.unshift(
-      ...buildVerificationNotifications({ doc, sisi: voteOutcome.sisi, by, note, accounts }),
+      ...buildVerificationNotifications({ doc, sisi: vote.sisi, by, note, accounts }),
     );
 
     return { ...doc };

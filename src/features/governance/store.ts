@@ -21,6 +21,7 @@ import {
   computeStatusFromVotes,
   getVerificationSideForRole,
   hasCrossSideSameUserConflict,
+  selectEffectiveVotes,
 } from "@/features/verification/rules";
 
 export interface HistoryFilterQuery {
@@ -188,12 +189,9 @@ export async function getVotesForVersion(
 }
 
 export async function listVotesForDocuments(
-  docs: ReadonlyArray<{ docId: string; currentVersionId?: string | null }>,
+  docs: ReadonlyArray<Pick<Doc, "docId" | "currentVersionId" | "status" | "diperbaruiPada">>,
 ): Promise<Record<string, VerificationVote[]>> {
-  const targets = docs.filter(
-    (item): item is { docId: string; currentVersionId: string } =>
-      typeof item.currentVersionId === "string" && item.currentVersionId.trim().length > 0,
-  );
+  const targets = docs.filter((item) => item.currentVersionId.trim().length > 0);
   if (targets.length === 0) {
     return {};
   }
@@ -201,7 +199,7 @@ export async function listVotesForDocuments(
   const entries = await Promise.all(
     targets.map(async (item) => {
       const votes = await getVotesForVersion(item.docId, item.currentVersionId);
-      return [item.docId, votes] as const;
+      return [item.docId, selectEffectiveVotes(item, votes)] as const;
     }),
   );
 
@@ -241,8 +239,9 @@ async function upsertVerificationVote(input: {
   userRole: Role;
   keputusan: VerificationDecision;
   catatan: string;
+  waktu: string;
 }): Promise<VerificationVote> {
-  const nowIso = new Date().toISOString();
+  const nowIso = input.waktu;
   const verifikasiId = `VER-${crypto.randomUUID()}`;
 
   if (isMysqlConfigured()) {
@@ -369,6 +368,22 @@ export async function clearVotesForVersion(
     state.votesByDocVersion.set(key, remaining);
   }
   return removedCount;
+}
+
+/**
+ * Membuang suara yang status dokumennya tidak pernah tersimpan, lalu mengembalikan suara yang berlaku.
+ * Wajib dipanggil sebelum `diperbaruiPada` dokumen berubah agar suara tersebut tidak ikut berlaku.
+ */
+export async function discardDormantVotes(doc: Doc, versionId: string): Promise<VerificationVote[]> {
+  const votes = await getVotesForVersion(doc.docId, versionId);
+  const effectiveVotes = selectEffectiveVotes(doc, votes);
+  const effectiveSides = new Set(effectiveVotes.map((vote) => vote.sisi));
+  for (const vote of votes) {
+    if (!effectiveSides.has(vote.sisi)) {
+      await clearVotesForVersion(doc.docId, versionId, vote.sisi);
+    }
+  }
+  return effectiveVotes;
 }
 
 /**
@@ -656,26 +671,39 @@ export type TwoSidedVoteResult =
   | {
       ok: true;
       nextStatus: DocStatus;
-      decision: VerificationDecision;
-      sisi: VerificationSide;
-      versionId: string;
+      vote: VerificationVote;
     }
   | {
       ok: false;
       error: string;
     };
 
+const DECISION_BY_ACTION: Record<StatusAction, VerificationDecision> = {
+  APPROVE: "SETUJU",
+  REQUEST_REVISION: "TOLAK",
+  REVOKE_APPROVAL: "TOLAK",
+};
+
+function getActiveVersionId(doc: Doc): string {
+  return (
+    doc.currentVersionId ||
+    `${doc.docId}-${doc.versiTerkini && doc.versiTerkini !== "-" ? doc.versiTerkini : "v1"}`
+  );
+}
+
 /**
- * Memproses suara verifikasi dua sisi (Pimpinan + LPM), menyimpan ke tabel `verifikasi`,
- * mencatat log append-only `riwayat_verifikasi`, dan menghitung status dokumen terbaru.
+ * Memproses suara verifikasi dua sisi (Pimpinan + LPM), menyimpannya ke tabel `verifikasi`, dan
+ * menghitung status dokumen berikutnya. Suara baru berlaku setelah pemanggil menyimpan status itu
+ * dengan `diperbaruiPada` = `waktu`; riwayat dicatat sesudahnya lewat `recordVoteHistory`.
  */
 export async function applyTwoSidedVerificationVote(params: {
   doc: Doc;
   action: StatusAction;
   by: UserProfile;
   note?: string;
+  waktu: string;
 }): Promise<TwoSidedVoteResult> {
-  const { doc, action, by, note } = params;
+  const { doc, action, by, note, waktu } = params;
   const sisi = getVerificationSideForRole(by.role);
   if (!sisi) {
     return {
@@ -692,10 +720,8 @@ export async function applyTwoSidedVerificationVote(params: {
     };
   }
 
-  const versionId =
-    doc.currentVersionId ||
-    `${doc.docId}-${doc.versiTerkini && doc.versiTerkini !== "-" ? doc.versiTerkini : "v1"}`;
-  const existingVotes = await getVotesForVersion(doc.docId, versionId);
+  const versionId = getActiveVersionId(doc);
+  const existingVotes = await discardDormantVotes(doc, versionId);
   if (computeStatusFromVotes(existingVotes) === "DISETUJUI") {
     return {
       ok: false,
@@ -720,41 +746,69 @@ export async function applyTwoSidedVerificationVote(params: {
     };
   }
 
-  const decision: VerificationDecision = action === "APPROVE" ? "SETUJU" : "TOLAK";
-  const catatan = note?.trim() ?? "";
-
-  await upsertVerificationVote({
+  const vote = await upsertVerificationVote({
     docId: doc.docId,
     versionId,
     sisi,
     userId: by.userId,
     userNama: by.nama,
     userRole: by.role,
-    keputusan: decision,
-    catatan,
-  });
-
-  await recordVerificationHistory({
-    docId: doc.docId,
-    prodiId: doc.prodiId,
-    versionId,
-    sisi,
-    userId: by.userId,
-    userNama: by.nama,
-    userRole: by.role,
-    keputusan: decision,
-    catatan,
-    waktu: new Date().toISOString(),
+    keputusan: DECISION_BY_ACTION[action],
+    catatan: note?.trim() ?? "",
+    waktu,
   });
 
   const updatedVotes = await getVotesForVersion(doc.docId, versionId);
-  const nextStatus = computeStatusFromVotes(updatedVotes);
+  return { ok: true, nextStatus: computeStatusFromVotes(updatedVotes), vote };
+}
 
-  return {
-    ok: true,
-    nextStatus,
-    decision,
-    sisi,
-    versionId,
-  };
+/** Mencatat riwayat sebuah suara setelah status dokumennya tersimpan. */
+export async function recordVoteHistory(doc: Doc, vote: VerificationVote): Promise<void> {
+  await recordVerificationHistory({
+    docId: vote.docId,
+    prodiId: doc.prodiId,
+    versionId: vote.versionId,
+    sisi: vote.sisi,
+    userId: vote.userId,
+    userNama: vote.userNama,
+    userRole: vote.userRole,
+    keputusan: vote.keputusan,
+    catatan: vote.catatan,
+    waktu: vote.diperbaruiPada,
+  });
+}
+
+/**
+ * Mencari keputusan yang sama milik `by` yang statusnya sudah tersimpan tetapi belum punya riwayat,
+ * yaitu ketika jawaban Google terputus dan pemeriksa mengirim ulang keputusannya.
+ */
+export async function findUnrecordedVote(params: {
+  doc: Doc;
+  action: StatusAction;
+  by: UserProfile;
+  expectedRowVersion: number;
+}): Promise<VerificationVote | null> {
+  const { doc, action, by, expectedRowVersion } = params;
+  if (doc.rowVersion !== expectedRowVersion + 1) {
+    return null;
+  }
+  const votes = await getVotesForVersion(doc.docId, getActiveVersionId(doc));
+  const vote = votes.find(
+    (item) =>
+      item.userId === by.userId &&
+      item.keputusan === DECISION_BY_ACTION[action] &&
+      item.diperbaruiPada === doc.diperbaruiPada,
+  );
+  if (!vote) {
+    return null;
+  }
+  const history = await listVerificationHistory({ userQuery: doc.docId, limit: 500 });
+  const isRecorded = history.some(
+    (entry) =>
+      entry.docId === vote.docId &&
+      entry.versionId === vote.versionId &&
+      entry.sisi === vote.sisi &&
+      entry.waktu === vote.diperbaruiPada,
+  );
+  return isRecorded ? null : vote;
 }

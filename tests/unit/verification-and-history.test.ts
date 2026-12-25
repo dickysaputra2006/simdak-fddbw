@@ -350,16 +350,7 @@ describe("Fase 3 — Verifikasi Dua Sisi, Hapus Admin, & Riwayat Append-Only", (
     const detailV1 = await repo.getDocument("DOC-TI-007");
     const docEmpty = await repo.getDocument("DOC-TI-008");
 
-    const votesByDocId = await listVotesForDocuments([
-      {
-        docId: "DOC-TI-007",
-        currentVersionId: detailV1?.doc.currentVersionId,
-      },
-      {
-        docId: docEmpty?.doc.docId ?? "DOC-TI-008",
-        currentVersionId: docEmpty?.doc.currentVersionId,
-      },
-    ]);
+    const votesByDocId = await listVotesForDocuments([detailV1!.doc, docEmpty!.doc]);
 
     expect(votesByDocId["DOC-TI-007"]).toHaveLength(1);
     expect(votesByDocId["DOC-TI-007"]?.[0]?.sisi).toBe("PIMPINAN");

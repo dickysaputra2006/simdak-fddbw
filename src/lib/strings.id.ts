@@ -387,6 +387,7 @@ export const STRINGS_ID = {
     actionApproveChoice: "Setujui Dokumen",
     actionRevisionChoice: "Minta Revisi",
     cancelButton: "Batal",
+    closeButton: "Tutup",
     confirmApproveButton: "Konfirmasi Setujui",
     confirmRevisionButton: "Kirim Permintaan Revisi",
     confirmRevokeButton: "Konfirmasi Cabut Persetujuan",

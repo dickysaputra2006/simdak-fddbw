@@ -594,8 +594,11 @@ test.describe("Tahap 4 — Pratinjau Server, Allowlist Login Google, dan Keamana
     expect(allowJson.allowed).toBe(true);
 
     // Setelah allowlist terverifikasi, buka Dashboard (/) dengan sesi DEKAN aktif
+    const backgroundCheck = page.waitForResponse("**/api/documents/changes");
     await page.goto("/");
     await expect(page.locator(":visible", { hasText: "Dekan 👋" }).first()).toBeVisible();
+    // Tunggu pemeriksaan latar selesai agar tidak dijawab 401 setelah keluar sesi.
+    await backgroundCheck;
 
     // Keluar sesi (signout) dan kembalikan ke kondisi awal
     const signoutRes = await page.request.post("/api/auth/signout");
@@ -1213,6 +1216,12 @@ test.describe("Fase 5 — Tanpa Singkatan FDDBW/Prodi di UI dan Format Export CS
     // 1. Periksa halaman publik dan pastikan tidak ada singkatan "FDDBW" pada DOM maupun title
     for (const routePath of ["/", "/program-studi", "/program-studi/TI", "/dokumen"]) {
       await page.goto(routePath);
+      if (routePath === "/") {
+        // Pengunjung tanpa sesi dialihkan oleh peramban setelah halaman dimuat; tunggu sampai selesai
+        // agar tidak membatalkan navigasi berikutnya.
+        await expect(page).toHaveURL(/\/program-studi$/);
+        await expect(page.getByTestId("program-studi-index-page")).toBeVisible();
+      }
       const title = await page.title();
       expect(title).not.toContain("FDDBW");
 

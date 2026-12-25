@@ -100,8 +100,18 @@ export interface SystemHealthDeps {
   ) => Promise<GoogleConnectionTestResult>;
 }
 
-async function defaultCheckMysql(): Promise<{ configured: boolean; ok: boolean; message: string }> {
+async function defaultCheckMysql(
+  dataSource: SystemHealthSnapshot["dataSource"],
+): Promise<SystemHealthSnapshot["mysql"]> {
   if (!isMysqlConfigured()) {
+    if (dataSource === "google") {
+      return {
+        configured: false,
+        ok: false,
+        message:
+          "DATABASE_URL belum diatur. Akun, suara verifikasi, riwayat, dan pengaturan hanya disimpan di memori server dan akan hilang saat server dimulai ulang.",
+      };
+    }
     return {
       configured: false,
       ok: true,
@@ -149,7 +159,7 @@ export async function getSystemHealth(
   }
 
   const config = getEffectiveGoogleConfigSync();
-  const mysqlPromise = deps.checkMysql ? deps.checkMysql() : defaultCheckMysql();
+  const mysqlPromise = deps.checkMysql ? deps.checkMysql() : defaultCheckMysql(config.dataSource);
 
   const googlePromise =
     config.dataSource !== "google"
