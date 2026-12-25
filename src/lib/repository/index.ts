@@ -128,11 +128,13 @@ export interface DocumentRepository {
     side?: VerificationSide,
     reason?: string,
   ): Promise<Doc>;
+  /** `expectedRowVersion` hanya diperiksa pada mode "file", agar versi yang belum dilihat tidak terhapus. */
   deleteDocumentOrFile(
     docId: string,
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }>;
   addNote(docId: string, note: NewNote, by: UserProfile): Promise<Note>;
   stats(scope: { prodiId?: string; kriteriaId?: string }): Promise<Stats>;

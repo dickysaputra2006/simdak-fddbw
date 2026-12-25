@@ -169,6 +169,8 @@ function hasSavedDocument(snap: ParsedSheetsSnapshot, expected: Doc): boolean {
 const SNAPSHOT_CACHE_KEY = "sheets_full_snapshot";
 export const DEFAULT_GOOGLE_CACHE_TTL_MS = 45_000;
 const DEFAULT_STALE_FALLBACK_MAX_AGE_MS = 5 * 60_000;
+/** Koneksi ke Google sesekali macet; permintaan baru biasanya langsung dijawab. */
+const SNAPSHOT_TIMEOUT_RETRIES = 1;
 
 function toNotificationRow(item: NotificationItem): string[] {
   return [
@@ -309,7 +311,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
         const ranges = SHEET_TAB_NAMES.map(sheetDataRange);
         const rawMap = await withExponentialBackoff(
           () => this.sheetsTransport.batchGetRanges(ranges),
-          this.backoffOptions,
+          { timeoutRetries: SNAPSHOT_TIMEOUT_RETRIES, ...this.backoffOptions },
         );
         const snapshot = this.parseRawSnapshot(rawMap);
         // Ada penulisan sejak baca ini dimulai: hasilnya mungkin usang, jangan disimpan.
@@ -321,7 +323,9 @@ export class GoogleDocumentRepository implements DocumentRepository {
       } catch (err) {
         if (
           !forceRefresh &&
-          (err instanceof GoogleNetworkError || isTransientNetworkError(err)) &&
+          (err instanceof GoogleNetworkError ||
+            err instanceof GoogleTimeoutError ||
+            isTransientNetworkError(err)) &&
           this.lastGoodSnapshot &&
           Date.now() - this.lastGoodSnapshot.savedAt <= this.staleFallbackMaxAgeMs
         ) {
@@ -1329,8 +1333,11 @@ export class GoogleDocumentRepository implements DocumentRepository {
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }> {
-    return withVerificationWrite(docId, () => this.removeDocumentOrFile(docId, mode, by, reason));
+    return withVerificationWrite(docId, () =>
+      this.removeDocumentOrFile(docId, mode, by, reason, expectedRowVersion),
+    );
   }
 
   private async removeDocumentOrFile(
@@ -1338,6 +1345,7 @@ export class GoogleDocumentRepository implements DocumentRepository {
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }> {
     assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
 
@@ -1377,6 +1385,9 @@ export class GoogleDocumentRepository implements DocumentRepository {
       return { deleted: true, doc: null };
     }
 
+    if (expectedRowVersion !== undefined && expectedRowVersion !== current.rowVersion) {
+      throw new RepositoryConflictError(current.docId, expectedRowVersion, current.rowVersion);
+    }
     const versions = snap.versions
       .filter((v) => v.docId === current.docId)
       .sort((a, b) => a.nomorVersi - b.nomorVersi);

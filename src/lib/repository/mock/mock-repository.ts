@@ -775,8 +775,11 @@ export class MockDocumentRepository implements DocumentRepository {
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }> {
-    return withVerificationWrite(docId, () => this.removeDocumentOrFile(docId, mode, by, reason));
+    return withVerificationWrite(docId, () =>
+      this.removeDocumentOrFile(docId, mode, by, reason, expectedRowVersion),
+    );
   }
 
   private async removeDocumentOrFile(
@@ -784,6 +787,7 @@ export class MockDocumentRepository implements DocumentRepository {
     mode: "file" | "document",
     by: UserProfile,
     reason?: string,
+    expectedRowVersion?: number,
   ): Promise<{ deleted: boolean; doc: Doc | null }> {
     assertAuthorized(by, "DELETE_DOCUMENT_OR_VERIFICATION");
 
@@ -816,6 +820,9 @@ export class MockDocumentRepository implements DocumentRepository {
       return { deleted: true, doc: null };
     }
 
+    if (expectedRowVersion !== undefined && expectedRowVersion !== doc.rowVersion) {
+      throw new RepositoryConflictError(doc.docId, expectedRowVersion, doc.rowVersion);
+    }
     const versions = state.versionsByDocId.get(doc.docId) ?? [];
     if (versions.length === 0) {
       throw new RepositoryValidationError("Dokumen belum memiliki berkas versi untuk dihapus.");

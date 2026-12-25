@@ -5,6 +5,7 @@ import { AuthorizationError } from "@/lib/authz/authorize";
 import { GoogleQuotaError } from "@/lib/google/backoff";
 import {
   getDocumentRepository,
+  RepositoryConflictError,
   RepositoryValidationError,
   RepositoryWriteError,
 } from "@/lib/repository";
@@ -36,6 +37,7 @@ export async function DELETE(request: Request, context: RouteContext) {
   const { searchParams } = new URL(request.url);
   let rawMode: string | undefined = searchParams.get("mode") ?? undefined;
   let reason: string | undefined;
+  let expectedRowVersion: number | undefined;
 
   try {
     const text = await request.text();
@@ -53,16 +55,23 @@ export async function DELETE(request: Request, context: RouteContext) {
       if (typeof parsed.data.reason === "string") {
         reason = parsed.data.reason;
       }
+      expectedRowVersion = parsed.data.expectedRowVersion;
     }
   } catch {
     return NextResponse.json({ error: "Format permintaan hapus tidak valid." }, { status: 400 });
   }
 
   const mode: "file" | "document" = rawMode === "document" ? "document" : "file";
+  if (mode === "file" && expectedRowVersion === undefined) {
+    return NextResponse.json(
+      { error: "Muat ulang halaman dokumen sebelum menghapus berkas." },
+      { status: 400 },
+    );
+  }
 
   try {
     const repo = getDocumentRepository();
-    const result = await repo.deleteDocumentOrFile(docId, mode, user, reason);
+    const result = await repo.deleteDocumentOrFile(docId, mode, user, reason, expectedRowVersion);
     const detail = mode === "file" ? await repo.getDocument(docId) : null;
     return NextResponse.json({
       deleted: result.deleted,
@@ -73,6 +82,15 @@ export async function DELETE(request: Request, context: RouteContext) {
   } catch (err) {
     if (err instanceof AuthorizationError) {
       return NextResponse.json({ error: err.message }, { status: err.statusCode });
+    }
+    if (err instanceof RepositoryConflictError) {
+      return NextResponse.json(
+        {
+          error:
+            "Dokumen ini sudah berubah sejak halaman Anda dibuka. Berkas tidak dihapus. Tutup jendela ini, periksa versi terkini, lalu ulangi bila masih diperlukan.",
+        },
+        { status: err.statusCode },
+      );
     }
     if (err instanceof RepositoryValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });

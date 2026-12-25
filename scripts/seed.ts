@@ -12,6 +12,7 @@ async function main() {
   const args = process.argv.slice(2);
   const hasEmptyFlag = args.includes("--empty");
   const hasDemoFlag = args.includes("--demo");
+  const replaceExisting = args.includes("--reset");
   const emailFlag = args.find((arg) => arg.startsWith("--email="));
   const ownerEmail = (
     emailFlag?.slice("--email=".length) ??
@@ -63,6 +64,7 @@ async function main() {
   const transport = new GoogleApisSheetsTransport(config);
   const summary = await seedSpreadsheetFromParsedSeed(transport, parsed, undefined, {
     extraUsers,
+    replaceExisting,
   });
 
   console.info(
@@ -73,7 +75,10 @@ async function main() {
 const isDirectExecution = process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/seed.ts");
 if (isDirectExecution) {
   main().catch((err: unknown) => {
-    console.error("[seed] Gagal mengisi seed Google Sheets:", err);
+    console.error(
+      "[seed] Gagal mengisi seed Google Sheets:",
+      err instanceof Error ? err.message : String(err),
+    );
     process.exitCode = 1;
   });
 }

@@ -32,12 +32,14 @@ import { VerifyDialog } from "@/features/verification/components/VerifyDialog";
 import { VersionTimeline } from "@/features/documents/components/VersionTimeline";
 import { NotesThread } from "@/features/documents/components/NotesThread";
 import { useRole } from "@/features/auth/components/RoleContext";
+import { LiveRefreshBadge } from "@/components/ui/LiveRefreshBadge";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ApiClientError, apiFetchJson } from "@/lib/api-client";
-import { canPerform } from "@/lib/authz/authorize";
+import { canPerform, isAuthenticatedUser } from "@/lib/authz/authorize";
 import { getVerificationSideForRole, hasSideAlreadyVoted } from "@/features/verification/rules";
 import type { DocDetail, StatusAction, VerificationSide } from "@/lib/domain/types";
 import { formatDateTimeWib, formatFileSize, getFileTypeLabel } from "@/lib/format";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import { useTransientStatus } from "@/lib/hooks/useTransientStatus";
 import { STRINGS_ID } from "@/lib/strings.id";
 
@@ -50,8 +52,12 @@ type AdminActionKind = "reset-verification" | "delete-file" | "delete-document";
 
 export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   const router = useRouter();
-  const { user } = useRole();
+  const { user, refreshNotifications } = useRole();
+  const liveRefresh = useLiveRefresh(isAuthenticatedUser(user), () => {
+    void refreshNotifications();
+  });
   const [detail, setDetail] = useState<DocDetail>(initialDetail);
+  const [appliedDetail, setAppliedDetail] = useState<DocDetail>(initialDetail);
   const [activeTab, setActiveTab] = useState<DetailTabKey>("informasi");
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -70,6 +76,16 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
   const [resetSide, setResetSide] = useState<VerificationSide | "SEMUA">("SEMUA");
   const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
+
+  // Data baru dari server ditahan selama ada jendela terbuka, supaya tindakan yang sedang diisi
+  // tetap mengenai versi yang dilihat pengguna.
+  const dialogOpen = uploadOpen || verifyOpen || noteOpen || previewOpen || adminAction !== null;
+  if (!dialogOpen && initialDetail !== appliedDetail) {
+    setAppliedDetail(initialDetail);
+    if (initialDetail.doc.rowVersion >= detail.doc.rowVersion) {
+      setDetail(initialDetail);
+    }
+  }
 
   const closeAdminDialog = useCallback(() => {
     setAdminAction(null);
@@ -152,7 +168,7 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
         detail?: DocDetail | null;
       }>(`/api/documents/${doc.docId}`, {
         method: "DELETE",
-        body: JSON.stringify({ mode, reason }),
+        body: JSON.stringify({ mode, reason, expectedRowVersion: doc.rowVersion }),
         fallbackError: "Gagal menghapus berkas atau dokumen.",
       });
       if (!data.deleted) {
@@ -174,6 +190,9 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
       showSuccessBanner("Berkas versi terkini berhasil dihapus.");
       router.refresh();
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        router.refresh();
+      }
       setAdminError(
         err instanceof ApiClientError
           ? err.message
@@ -321,6 +340,10 @@ export function DocumentDetailView({ initialDetail }: DocumentDetailViewProps) {
             </>
           )}
         </button>
+      </div>
+
+      <div className="flex justify-end empty:hidden">
+        <LiveRefreshBadge state={liveRefresh} />
       </div>
 
       {successBanner ? (

@@ -25,10 +25,12 @@ import {
   type VerificationVote,
 } from "@/lib/domain/types";
 import { formatDateTimeWib } from "@/lib/format";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import { useTransientStatus } from "@/lib/hooks/useTransientStatus";
 import { STRINGS_ID } from "@/lib/strings.id";
 import { useRole } from "@/features/auth/components/RoleContext";
 import { EmptyState } from "@/components/ui/StateViews";
+import { LiveRefreshBadge } from "@/components/ui/LiveRefreshBadge";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { CreateDocumentDialog } from "./CreateDocumentDialog";
 import { UploadDialog } from "./UploadDialog";
@@ -52,6 +54,8 @@ export interface DocumentTableProps {
   heading?: string;
   description?: string;
   hideHeader?: boolean;
+  /** Aktifkan bila halaman induknya belum memakai `useLiveRefresh` sendiri. */
+  liveRefresh?: boolean;
 }
 
 function renderSuperAdminSideVoteLine(
@@ -96,6 +100,7 @@ export function DocumentTable({
   heading,
   description,
   hideHeader = false,
+  liveRefresh = false,
 }: DocumentTableProps) {
   const router = useRouter();
   const captionId = useId();
@@ -103,7 +108,10 @@ export function DocumentTable({
   const prodiSelectId = useId();
   const criterionSelectId = useId();
   const statusSelectId = useId();
-  const { user } = useRole();
+  const { user, refreshNotifications } = useRole();
+  const liveRefreshState = useLiveRefresh(liveRefresh && isAuthenticatedUser(user), () => {
+    void refreshNotifications();
+  });
 
   const [createdDocs, setCreatedDocs] = useState<Doc[]>([]);
   const [overriddenDocs, setOverriddenDocs] = useState<Record<string, Doc>>({});
@@ -132,13 +140,25 @@ export function DocumentTable({
       docStatus: "BELUM_DIUNGGAH",
     }) || canPerform(user, "MANAGE_USERS_AND_PRODI");
 
+  // Data baru dari server sudah memuat dokumen yang tadi dibuat, atau dokumennya sudah dihapus.
+  const [appliedDocuments, setAppliedDocuments] = useState(initialDocuments);
+  if (initialDocuments !== appliedDocuments) {
+    setAppliedDocuments(initialDocuments);
+    setCreatedDocs([]);
+  }
+
   const documents = useMemo(() => {
+    // Hasil tindakan sendiri hanya dipakai selama belum tersusul data server.
+    const newest = (doc: Doc): Doc => {
+      const own = overriddenDocs[doc.docId];
+      return own && own.rowVersion > doc.rowVersion ? own : doc;
+    };
     const mergedMap = new Map<string, Doc>();
     for (const d of initialDocuments) {
-      mergedMap.set(d.docId, overriddenDocs[d.docId] ?? d);
+      mergedMap.set(d.docId, newest(d));
     }
     for (const d of createdDocs) {
-      mergedMap.set(d.docId, overriddenDocs[d.docId] ?? d);
+      mergedMap.set(d.docId, newest(d));
     }
     return Array.from(mergedMap.values());
   }, [initialDocuments, createdDocs, overriddenDocs]);
@@ -253,6 +273,7 @@ export function DocumentTable({
             </div>
           )}
           <div className="flex flex-wrap items-center gap-3">
+            <LiveRefreshBadge state={liveRefreshState} />
             <div className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
               {STRINGS_ID.documentTable.showingPrefix}{" "}
               <strong className="font-semibold text-[var(--text)]">
@@ -485,7 +506,9 @@ export function DocumentTable({
 
                 const subName = subcriteriaNameMap.get(doc.subkriteriaId);
                 const subDisplay = subName ? `${doc.subkriteriaId} ${subName}` : doc.subkriteriaId;
-                const rowVotes = overriddenVotes[doc.docId] ?? votesByDocId?.[doc.docId] ?? [];
+                const ownVotes =
+                  doc === overriddenDocs[doc.docId] ? overriddenVotes[doc.docId] : undefined;
+                const rowVotes = ownVotes ?? votesByDocId?.[doc.docId] ?? [];
                 const hasSideVotedOnRow =
                   doc.status === "MENUNGGU_VERIFIKASI" && hasSideAlreadyVoted(rowVotes, user.role);
                 const rowProdiName =
@@ -509,10 +532,7 @@ export function DocumentTable({
                       </Link>
                     </th>
                     <td className="px-4 py-3 font-medium text-[var(--text)]">
-                      <Link
-                        href={`/dokumen/${doc.docId}`}
-                        className="hover:text-[var(--brand-fg)]"
-                      >
+                      <Link href={`/dokumen/${doc.docId}`} className="hover:text-[var(--brand-fg)]">
                         {doc.namaDokumen}
                       </Link>
                       {rowProdiName ? (
