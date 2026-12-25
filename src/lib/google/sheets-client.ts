@@ -217,7 +217,7 @@ export interface SeedSpreadsheetOptions {
 }
 
 /** Jumlah baris data (tanpa header) yang sudah ada pada setiap tab. */
-async function countExistingRows(
+export async function countExistingRows(
   transport: SheetsTransport,
   backoffOptions?: BackoffOptions,
 ): Promise<Map<SheetTabName, number>> {
@@ -236,11 +236,31 @@ async function countExistingRows(
     tabs.map((tab) => {
       const tabRows = rows[sheetDataRange(tab)];
       if (!tabRows) {
-        throw new Error(`Isi tab '${tab}' tidak dapat dibaca, sehingga seed dibatalkan.`);
+        throw new Error(`Isi tab '${tab}' tidak dapat dibaca, sehingga proses dibatalkan.`);
       }
       return [tab, tabRows.length];
     }),
   );
+}
+
+/**
+ * Menyusun penulisan yang mengganti seluruh isi setiap tab. `rowsByTab` memuat header. Sel yang kosong dan
+ * sisa baris lama ikut dikosongkan dalam permintaan yang sama, sehingga isi lama dan baru tidak bercampur.
+ */
+export function buildReplacementUpdates(
+  rowsByTab: Readonly<Record<SheetTabName, readonly string[][]>>,
+  existingRows: ReadonlyMap<SheetTabName, number>,
+): SheetRangeValues[] {
+  return SHEET_TAB_NAMES.map((tab) => {
+    const rows = rowsByTab[tab];
+    const rowCount = Math.max(rows.length, (existingRows.get(tab) ?? 0) + 1);
+    const values = Array.from({ length: rowCount }, (_, rowIndex) => {
+      const row = rows[rowIndex] ?? [];
+      const columnCount = Math.max(row.length, SHEET_HEADERS[tab].length);
+      return Array.from({ length: columnCount }, (_, column) => row[column] ?? "");
+    });
+    return { range: `${tab}!A1`, values };
+  });
 }
 
 /**
@@ -421,12 +441,7 @@ export async function seedSpreadsheetFromParsedSeed(
     AuditLog: auditRows,
     Notifications: notifRows,
   };
-  // Sisa baris lama dikosongkan dalam permintaan yang sama, sehingga isi lama dan baru tidak bercampur.
-  const updates: SheetRangeValues[] = SHEET_TAB_NAMES.map((tab) => {
-    const leftoverCount = Math.max(0, (existingRows.get(tab) ?? 0) + 1 - seedRows[tab].length);
-    const blankRows = Array.from({ length: leftoverCount }, () => SHEET_HEADERS[tab].map(() => ""));
-    return { range: `${tab}!A1`, values: [...seedRows[tab], ...blankRows] };
-  });
+  const updates = buildReplacementUpdates(seedRows, existingRows);
   await withExponentialBackoff(() => transport.batchUpdateRanges(updates), backoffOptions);
 
   return {

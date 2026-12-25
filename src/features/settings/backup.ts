@@ -12,8 +12,9 @@ import {
   type SheetTabName,
 } from "@/lib/google/sheets-schema";
 import {
+  buildReplacementUpdates,
+  countExistingRows,
   setupSpreadsheetTabsAndHeaders,
-  type SheetRangeValues,
   type SheetsTransport,
 } from "@/lib/google/sheets-client";
 import type { DocumentRepository } from "@/lib/repository";
@@ -288,12 +289,10 @@ export async function restoreSpreadsheetFromBackupSnapshot(
     throw new Error(check.error ?? "Berkas cadangan tidak lolos verifikasi integritas.");
   }
 
+  const existingRows = await countExistingRows(transport, backoffOptions);
   await setupSpreadsheetTabsAndHeaders(transport, backoffOptions);
 
-  const updates: SheetRangeValues[] = SHEET_TAB_NAMES.map((tabName) => ({
-    range: `${tabName}!A1`,
-    values: snapshot.tabs[tabName].map((row) => [...row]),
-  }));
+  const updates = buildReplacementUpdates(snapshot.tabs, existingRows);
 
   await withExponentialBackoff(() => transport.batchUpdateRanges(updates), {
     ...backoffOptions,
