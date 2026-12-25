@@ -140,7 +140,7 @@ pnpm test:e2e
 
 - [ ] `typecheck` selesai tanpa galat.
 - [ ] `lint` menampilkan 0 error. Dua peringatan di `CommandPalette.tsx` memang sudah lama ada.
-- [ ] `test` menampilkan 256 lulus.
+- [ ] `test` menampilkan 260 lulus dan 8 dilewati. Yang dilewati membutuhkan server MySQL uji.
 - [ ] `test:e2e` menampilkan 44 lulus. Bila satu test gagal saat komputer sibuk, jalankan sekali lagi.
 
 ## H. Apa itu `DATABASE_URL`?
@@ -167,7 +167,38 @@ Tidak perlu menyewa layanan database terpisah. MySQL bisa dipasang di VPS yang s
 - [ ] MySQL menyala otomatis saat VPS dimulai ulang.
 - [ ] Database dicadangkan setiap hari, dan salinannya disimpan **di luar VPS**. Bila VPS rusak atau terhapus, database di dalamnya ikut hilang.
 
-`pnpm backup-sheets` belum mencadangkan MySQL.
+### Cadangan dan pemulihan MySQL
+
+`pnpm backup-sheets` hanya menyalin spreadsheet. Untuk MySQL, isi `DATABASE_URL` lalu pakai perintah ini.
+
+- [ ] **1.** Buat cadangan:
+
+  ```powershell
+  pnpm backup-mysql backups/uji-mysql.json
+  ```
+
+- [ ] **2.** Di Pengaturan, tambahkan satu akun bernama "Harus hilang".
+- [ ] **3.** Coba pulihkan **tanpa** `--reset`:
+
+  ```powershell
+  pnpm restore-mysql backups/uji-mysql.json
+  ```
+
+  Hasil: ditolak karena database sudah berisi data.
+- [ ] **4.** Hentikan aplikasi, lalu pulihkan dengan `--reset`. **Perintah ini mengganti seluruh isi database:**
+
+  ```powershell
+  pnpm restore-mysql backups/uji-mysql.json --reset
+  ```
+
+- [ ] **5.** Jalankan lagi aplikasi.
+  Hasil: akun "Harus hilang" tidak ada lagi, akun lain tetap bisa masuk.
+
+Yang perlu diingat:
+
+- **Cadangkan Sheets dan MySQL berurutan**, dan pulihkan pasangan yang sama. Bila waktunya berbeda, status dokumen dan suara verifikasi bisa tidak cocok.
+- **Berkas cadangan bersifat rahasia**, karena memuat hash kata sandi.
+- **Simpan `SETTINGS_ENCRYPTION_KEY` secara terpisah.** Tanpa kunci yang sama, kredensial Google yang tersimpan di Pengaturan tidak bisa dibaca setelah dipulihkan.
 
 ## I. Bila hasilnya berbeda
 
